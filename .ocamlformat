@@ -1,0 +1,4 @@
+profile=janestreet
+break-separators=after
+break-string-literals=never
+margin=80
