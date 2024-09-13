@@ -1,0 +1,18 @@
+= Hackgammon
+
+Hackgammon is the hacker's way of playing one of the oldest games in human history - right @ ~ in your terminal.
+
+== Project Status
+*Note*: This project is in very early development and may take some time to become fully functional. It is meant as a learning playground for me to explore [OCaml](https://ocaml.org/) while building something fun.
+
+== Goals
+
+- Play backgammon against other users via SSH directly in your terminal.
+- Manage user accounts through SSH commands (e.g., `ssh my_username@hackgammon.club`).
+- Enforce rules to prevent illegal moves.
+- Create a complex Terminal User Interface (TUI).
+- Enable in-game chat with opponents.
+- Track time of matches with a builtin game clock.
+- Provide an additional web-based interface for non-technical friends to play alongside terminal users.
+
+Stay tuned for updates as development progresses!
