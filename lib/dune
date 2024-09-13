@@ -1,0 +1,3 @@
+(library
+ (name backgammon)
+ (libraries base fmt))

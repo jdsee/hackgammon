@@ -1,0 +1,4 @@
+(executable
+ (public_name hackgammon)
+ (name main)
+ (libraries base backgammon fmt minttea))
