@@ -1,4 +1,5 @@
-open Backgammon.Game
+open Base
+open Backgammon
 
 type model =
   { board : Board.t;
@@ -39,26 +40,28 @@ let update event model =
 ;;
 
 let view model =
-  let view_direction = Direction.CCW in
+  let open Tui_view in
+  let open Tui_view.Tty_util in
+  let view_direction = Direction.CW in
   let board_view = render_board model.board view_direction in
-  Fmt.str
-    {|
-Welcome to Hackgammon!
- ---
-%s
-Playing direction: %s %a
-Current view: %s
+  let tty_width = tty_width () in
+  let join_lines = String.concat ~sep:"\n" in
+  let centered_board = board_view |> center_h tty_width |> join_lines in
+  let centered_banner = banner_lg |> center_h tty_width |> join_lines in
+  let h_ruler = Tui_view.repeat tty_width "━" |> String.concat in
+  let viewport =
+    [%string {|
 
-|}
-    board_view
-    (match model.curr_player with
-     | CW -> "CW"
-     | CCW -> "CCW")
-    Direction.pp
-    model.curr_player
-    (match view_direction with
-     | CW -> "CW"
-     | CCW -> "CCW")
+
+%{centered_banner}
+
+
+%{h_ruler}
+
+%{centered_board}
+  |}]
+  in
+  viewport
 ;;
 
 let app = Minttea.app ~init ~update ~view ()

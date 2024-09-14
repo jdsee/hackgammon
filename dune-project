@@ -24,7 +24,8 @@
    dune
    fmt
    ocaml
-   (minttea (>= 0.0.3)))
+   (minttea (>= 0.0.3))
+   terminal)
  (tags
   (topics "to describe" your project)))
 

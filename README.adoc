@@ -14,5 +14,6 @@ Hackgammon is the hacker's way of playing one of the oldest games in human histo
 - Enable in-game chat with opponents.
 - Track time of matches with a builtin game clock.
 - Provide an additional web-based interface for non-technical friends to play alongside terminal users.
+- Handle sessions, so that users can re-join a game in case they lost the connection.
 
 Stay tuned for updates as development progresses!

@@ -1,4 +1,5 @@
 (executable
  (public_name hackgammon)
  (name main)
+ (preprocess (pps ppx_string))
  (libraries base backgammon fmt minttea))

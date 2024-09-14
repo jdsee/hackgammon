@@ -14,6 +14,7 @@ depends: [
   "fmt"
   "ocaml"
   "minttea" {>= "0.0.3"}
+  "terminal"
   "odoc" {with-doc}
 ]
 build: [
