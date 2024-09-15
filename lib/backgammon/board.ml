@@ -31,24 +31,6 @@ let point board pos direction =
   Array.get board i
 ;;
 
-let quadrant_positions = function
-  | Direction.CW ->
-    (* TODO: this is CCW *)
-    ( [ 13; 14; 15; 16; 17; 18 ],
-      [ 19; 20; 21; 22; 23; 24 ],
-      [ 12; 11; 10; 9; 8; 7 ],
-      [ 6; 5; 4; 3; 2; 1 ] )
-  | CCW ->
-    ( (* List.range ~stop:`inclusive ~stride:(-1) 18 13 *)
-      [ 13; 14; 15; 16; 17; 18 ],
-      (* top-left *)
-      [ 19; 20; 21; 22; 23; 24 ],
-      (* top-right *)
-      [ 12; 11; 10; 9; 8; 7 ],
-      (* bottom-left *)
-      [ 6; 5; 4; 3; 2; 1 ] (* bottom-right *) )
-;;
-
 let quadrants board direction =
   let board =
     match direction with
@@ -61,8 +43,7 @@ let quadrants board direction =
     Array.sub board ~len:6 ~pos:18 )
 ;;
 
-let set board pos direction point =
+let set board pos point ~direction =
   let i = translate_index pos ~direction in
   Array.set board i point;
-  board
 ;;

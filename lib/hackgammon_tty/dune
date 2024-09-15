@@ -1,0 +1,9 @@
+(library
+ (name hackgammon_tty)
+ (preprocess (pps ppx_string ppx_jane ppx_deriving.show))
+ (libraries
+   backgammon
+   base
+   fmt
+   terminal
+  ))
