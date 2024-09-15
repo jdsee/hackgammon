@@ -17,12 +17,12 @@ type quadrant_positions =
   }
 
 (* TODO: Consider memoization *)
-let quadrant_positions direction =
+let quadrant_positions dir =
   let ( -- ) start stop =
     let stride = if start < stop then 1 else -1 in
     List.range start stop ~stop:`inclusive ~stride
   in
-  match direction with
+  match dir with
   | Direction.CW ->
     { top_l = 24 -- 19; top_r = 18 -- 13; btm_l = 1 -- 6; btm_r = 7 -- 12 }
   | CCW ->
@@ -39,8 +39,14 @@ let render_checker = function
   | CCW -> solid_checker
 ;;
 
-let render_point (point : Point.t) pos level =
-  let pos_str = Fmt.str " %*d  " 2 pos in
+let orange_bg fmt =
+  let orange = Spices.color "#FF8800" in
+  Spices.(bg orange default |> build) fmt
+;;
+
+let render_point ?(selected = false) (point : Point.t) pos level =
+  let fmt = if selected then orange_bg else Fmt.str in
+  let pos_str = fmt " %*d  " 2 pos in
   let header = [ h_bar; pos_str; h_bar ] in
   let empty_rows = List.init ~f:(Fn.const empty_row) in
   let occupied_rows =
@@ -61,7 +67,7 @@ let render_point (point : Point.t) pos level =
 let ( ^:: ) l1 l2 = List.map2_exn ~f:( ^ ) l1 l2
 let concat_cols = List.reduce_exn ~f:( ^:: )
 
-let render_quadrant board direction positions level =
+let render_quadrant ?selection board dir positions level =
   let len = List.length positions in
   let border_l, border_m, border_r =
     match level with
@@ -69,8 +75,9 @@ let render_quadrant board direction positions level =
     | `Bottom -> border_bl, border_bm, border_br
   in
   let render_col i pos =
-    let point = Board.point board pos direction in
-    let col = render_point point pos level in
+    let selected = selection |> Option.exists ~f:(Int.equal pos) in
+    let point = Board.get board pos ~dir |> Or_error.ok_exn in
+    let col = render_point point pos level ~selected in
     if i = 0
     then border_l ^:: col
     else if i = len - 1
@@ -80,9 +87,9 @@ let render_quadrant board direction positions level =
   positions |> List.mapi ~f:render_col |> concat_cols
 ;;
 
-let render_board board direction =
-  let { top_l; top_r; btm_l; btm_r } = quadrant_positions direction in
-  let render = render_quadrant board direction in
+let render_board ?selection board dir =
+  let { top_l; top_r; btm_l; btm_r } = quadrant_positions dir in
+  let render = render_quadrant board dir ?selection in
   let top_half = render top_l `Top ^:: render top_r `Top in
   let btm_half = render btm_l `Bottom ^:: render btm_r `Bottom in
   let col_width = 6 in

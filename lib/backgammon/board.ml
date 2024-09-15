@@ -4,10 +4,14 @@ type t = Point.t array [@@deriving show, equal]
 
 let total_points = 24
 
-let translate_index pos ~direction =
-  match direction with
+let pos_to_index pos = function
   | Direction.CW -> pos - 1
   | CCW -> total_points - pos
+;;
+
+let index_to_pos i = function
+  | Direction.CW -> i + 1
+  | CCW -> total_points - i
 ;;
 
 let init () : t =
@@ -24,26 +28,46 @@ let init () : t =
     | _ -> Open)
 ;;
 
-let _points (board : t) : Point.t array = board
-
-let point board pos direction =
-  let i = translate_index pos ~direction in
-  Array.get board i
+let get board pos ~dir =
+  let i = pos_to_index pos dir in
+  if 0 <= i && i <= 23
+  then Array.get board i |> Ok
+  else Or_error.errorf "Point %d not on board" pos
 ;;
 
-let quadrants board direction =
-  let board =
-    match direction with
-    | Direction.CW -> board
-    | CCW -> Array.rev board
-  in
-  ( Array.sub board ~len:6 ~pos:0,
-    Array.sub board ~len:6 ~pos:6,
-    Array.sub board ~len:6 ~pos:12,
-    Array.sub board ~len:6 ~pos:18 )
+let set board pos point ~dir =
+  let i = pos_to_index pos dir in
+  Array.set board i point
 ;;
 
-let set board pos point ~direction =
-  let i = translate_index pos ~direction in
-  Array.set board i point;
+let can_move board src dest ~dir =
+  let point = get board ~dir in
+  match point src, point dest with
+  | Error _, _ | _, Error _ -> false
+  | Ok src_point, Ok dest_point ->
+    (match Point.owner_of src_point, Point.owner_of dest_point with
+     | Some src_owner, Some dest_owner -> Direction.equal src_owner dest_owner
+     | Some _, None -> true
+     | None, _ -> false)
 ;;
+
+let legal_moves board (dice : Dice.t) ~dir =
+  (* TODO: This might be more suitable to an imperative impl *)
+  let d1, d2 = dice in
+  board
+  |> Array.to_list
+  |> List.filter_mapi ~f:(fun i point ->
+    match point with
+    | (Point.Blot owner | Closed { owner; _ }) when Direction.equal owner dir ->
+      let src = index_to_pos i dir in
+      let keep_legal dest =
+        Option.some_if (can_move board src dest ~dir) (src, dest)
+      in
+      [ keep_legal (src - d1); keep_legal (src - d2) ]
+      |> List.filter_opt
+      |> Some
+    | _ -> None)
+  |> List.concat_no_order
+  |> List.Assoc.sort_and_group ~compare:Int.compare
+;;
+

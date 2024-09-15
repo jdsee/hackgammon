@@ -7,3 +7,9 @@ let pp fmt = function
   | CW -> Fmt.pf fmt "◯"
   | CCW -> Fmt.pf fmt "●"
 ;;
+
+let reverse = function
+  | CW -> CCW
+  | CCW -> CW
+;;
+
