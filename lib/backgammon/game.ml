@@ -1,116 +1,103 @@
 open Base
 
-type active_game =
-  { board : Board.t;
-    direction : Direction.t;
-    curr_dice : (int * int) option
-  }
-[@@deriving show]
-
 type win =
   | Single
   | Gammon
   | Backgammon
 [@@deriving show]
 
-type move_action =
-  | Stack
-  | Cover
-  | Hit
-  | Slot
+type pending_move =
+  { direction : Direction.t;
+    curr_dice : Dice.double
+  }
 [@@deriving show]
 
-type t =
-  | Pending of int option
-  | Active of active_game
+type opening =
+  | Await_first
+  | Await_second of Dice.single
+[@@deriving show]
+
+type state =
+  | Opening of opening
+  | Pending_roll of Direction.t
+  | Pending_move of pending_move
   | Completed of
       { win : win;
-        winner : Direction.t;
-        board : Board.t
+        winner : Direction.t
       }
 [@@deriving show]
 
-let init () = Pending None
+type t =
+  { board : Board.t;
+    state : state;
+    history : Move.t list
+  }
 
-let curr_board = function
-  | Pending _ -> Board.init ()
-  | Active { board; _ } -> board
-  | Completed { board; _ } -> board
+let init () =
+  { board = Board.init (); state = Opening Await_first; history = [] }
 ;;
 
-let curr_dice = function
-  | Pending (Some d) -> Some d, None
-  | Active { curr_dice = Some (d1, d2); _ } -> Some d1, Some d2
+let curr_dice game =
+  match game.state with
+  | Opening (Await_second d) -> Some d, None
+  | Pending_move { curr_dice = d1, d2; _ } -> Some d1, Some d2
   | _ -> None, None
 ;;
 
-let curr_direction = function
-  | Active { direction; _ } -> Some direction
+let curr_direction game =
+  match game.state with
+  | Pending_roll direction | Pending_move { direction; _ } -> Some direction
   | _ -> None
 ;;
 
-let legal_moves { curr_dice; board; direction; _ } =
-  match curr_dice with
-  | None -> []
-  | Some dice -> Board.legal_moves board dice ~dir:direction
+let legal_moves game =
+  match game.state with
+  | Pending_move { curr_dice; direction; _ } ->
+    Board.legal_moves game.board curr_dice ~dir:direction
+  | _ -> []
 ;;
 
 let roll game player =
-  match game with
-  | Pending None -> Dice.roll_one () |> Some |> Pending
-  | Pending (Some oppenents_roll) ->
+  match game.state with
+  | Opening Await_first ->
+    let roll = Dice.roll_one () in
+    { game with state = Opening (Await_second roll) }
+  | Opening (Await_second oppenents_roll) ->
     let players_roll = Dice.roll_one () in
     if players_roll = oppenents_roll
-    then Pending None
+    then { game with state = Opening Await_first }
     else (
       let starting_player =
         if players_roll > oppenents_roll
         then player
         else Direction.reverse player
       in
-      Active
-        { board = Board.init ();
-          direction = starting_player;
-          curr_dice = Some (oppenents_roll, players_roll)
-        })
-  | Active ({ curr_dice = None; _ } as game) ->
-    let roll = Dice.roll_two () in
-    Active { game with curr_dice = Some roll }
-  | Active { curr_dice = Some _; _ } ->
+      { game with
+        state =
+          Pending_move
+            { direction = starting_player;
+              curr_dice = oppenents_roll, players_roll
+            }
+      })
+  | Pending_roll direction ->
+    let curr_dice = Dice.roll_two () in
+    { game with state = Pending_move { direction; curr_dice } }
+  | Pending_move _ ->
     failwith "Rolling twice is illegal: last roll must be played"
   | Completed _ -> failwith "Can't roll in completed game"
 ;;
 
 (* TODO: Use result instead of exceptions *)
 let move game ~src ~dest =
-  let ( let* ) x f = Or_error.bind x ~f in
-  let { board; direction = dir; _ } = game in
-  let* src_point = Board.get board src ~dir in
-  let* dest_point = Board.get board dest ~dir in
-  let new_src =
-    match src_point with
-    | Point.Open -> failwith "Can't move from open point"
-    | (Blot owner | Closed { owner; _ }) when not (Direction.equal dir owner) ->
-      failwith "Can't move checker from inactive player"
-    | Blot _ -> Point.Open
-    | Closed { owner; count } ->
-      if count > 1
-      then Point.Closed { owner; count = count - 1 }
-      else Point.Blot owner
-  in
-  let action, new_dest =
-    match dest_point with
-    | Closed { owner; _ } when not (Direction.equal dir owner) ->
-      failwith "Can't move to opponents point"
-    | Closed { owner; count } ->
-      Stack, Point.Closed { owner; count = count + 1 }
-    | Blot owner when Direction.equal dir owner ->
-      Cover, Point.Closed { owner = dir; count = 2 }
-    | Blot _ -> Hit, Point.Blot dir
-    | Open -> Slot, Point.Blot dir
-  in
-  (* TODO: Mutating the board should only be done in Board module *)
-  Board.set board src new_src ~dir;
-  Board.set board dest new_dest ~dir;
-  Ok (action, game)
+  match game.state with
+  | Pending_move { direction = dir; _ } ->
+    let open Or_error.Monad_infix in
+    Board.move game.board ~src ~dest ~dir
+    >>| fun move ->
+    ( move.action,
+      { game with
+        state = Direction.reverse dir |> Pending_roll;
+        history = move :: game.history
+      } )
+  | _ -> failwith "Moves are only allowed after rolling the dice"
 ;;

@@ -24,33 +24,35 @@ let initial_model =
 let init _model =
   let _ = Tty_resize (Terminal.Size.get_dimensions ()) in
   (* TODO: emit Tty_resize event *)
-  (* Terminal.Size.set_changed_callback (fun () -> *)
-  (*   ()); *)
+  (* let minttea_pid = self () in *)
+  (* Terminal.Size.( *)
+  (*   set_changed_callback (fun () -> *)
+  (*     Tty_resize (get_dimensions ()) |> send minttea_pid)); *)
   Minttea.Command.Seq [ Enter_alt_screen; Hide_cursor ]
 ;;
 
 let handle_pending_game ({ game; perspective; _ } as model) event =
   let open Minttea in
   match event with
+  | Event.Custom (Tty_resize _) ->
+    { model with perspective = Direction.reverse perspective }, Command.Noop
   | Event.KeyDown (Key "r") ->
     let game = Game.roll game perspective in
-    (match game with
-     | Pending _ ->
-       let model' =
-         { model with game; perspective = Direction.reverse perspective }
-       in
-       model', Command.Noop
-     | Active ({ direction; _ } as active_game) ->
-       let legal_moves = Game.legal_moves active_game in
+    (match game.state with
+     | Opening _ ->
+       let perspective = Direction.reverse perspective in
+       { model with game; perspective }, Command.Noop
+     | Pending_roll direction | Pending_move { direction; _ } ->
+       let legal_moves = Game.legal_moves game in
        let movable_points = legal_moves |> List.map ~f:(fun (k, _) -> k) in
        ( { game;
            movable_points;
            selection = List.hd movable_points;
            legal_moves;
-           perspective = Direction.reverse direction
+           perspective = direction
          },
          Command.Noop )
-     | _ -> failwith "Illegal state change: Pending -> Completed")
+     | _ -> failwith "Illegal state change: Opening -> Completed")
   | _ -> model, Command.Noop
 ;;
 
@@ -70,7 +72,9 @@ let scroll_selection sel opts ~dir =
 
 let handle_active_game model event =
   let open Minttea in
-  let { game; perspective; selection; movable_points; _ } = model in
+  let { game; perspective; selection; movable_points; legal_moves; _ } =
+    model
+  in
   match event with
   | Event.KeyDown (Key "r") ->
     let game' = Game.roll game perspective in
@@ -88,6 +92,21 @@ let handle_active_game model event =
       scroll_selection selection movable_points ~dir:perspective
     in
     { model with selection }, Command.Noop
+  | Event.KeyDown (Key " ") ->
+    let game =
+      match selection with
+      | Some src ->
+        let dest =
+          src
+          |> List.Assoc.find legal_moves ~equal:Int.equal
+          |> Option.value_exn
+          |> List.hd_exn
+        in
+        let _action, game = Game.move game ~src ~dest |> Or_error.ok_exn in
+        game
+      | _ -> game
+    in
+    { model with game }, Command.Noop
   | _ -> model, Command.Noop
 ;;
 
@@ -110,15 +129,15 @@ let update event model =
   | Event.KeyDown (Key "v") -> toggle_perspective model, Command.Noop
   | Event.Custom (Tty_resize _) -> failwith "TODO: handle TTY resize"
   | _ ->
-    (match model.game with
-     | Pending _ -> handle_pending_game model event
-     | Active _ -> handle_active_game model event
+    (match model.game.state with
+     | Opening _ -> handle_pending_game model event
+     | Pending_roll _ | Pending_move _ -> handle_active_game model event
      | Completed _ -> failwith "TODO: handle completed game")
 ;;
 
 let view ({ game; selection; perspective; _ } as model) =
   let open Hackgammon_tty in
-  let board = Game.curr_board game in
+  let board = game.board in
   let board_view = View.render_board board perspective ?selection in
   let tty_width = Layout.tty_width () in
   let join_lines = String.concat ~sep:"\n" in
@@ -128,9 +147,10 @@ let view ({ game; selection; perspective; _ } as model) =
   in
   let h_ruler = View.repeat tty_width "━" |> String.concat in
   let game_state =
-    match game with
-    | Pending _ -> "Pending"
-    | Active _ -> "Active"
+    match game.state with
+    | Opening _ -> "Opening"
+    | Pending_move _ -> "Pending_move"
+    | Pending_roll _ -> "Pending_roll"
     | Completed _ -> "Completed"
   in
   let game_info =

@@ -71,3 +71,33 @@ let legal_moves board (dice : Dice.t) ~dir =
   |> List.Assoc.sort_and_group ~compare:Int.compare
 ;;
 
+let move board ~src ~dest ~dir =
+  let ( let* ) x f = Or_error.bind x ~f in
+  let* src_point = get board src ~dir in
+  let* dest_point = get board dest ~dir in
+  let new_src =
+    match src_point with
+    | Point.Open -> failwith "Can't move from open point"
+    | (Blot owner | Closed { owner; _ }) when not (Direction.equal dir owner) ->
+      failwith "Can't move checker from inactive player"
+    | Blot _ -> Point.Open
+    | Closed { owner; count } ->
+      if count > 1
+      then Point.Closed { owner; count = count - 1 }
+      else Point.Blot owner
+  in
+  let action, new_dest =
+    match dest_point with
+    | Closed { owner; _ } when not (Direction.equal dir owner) ->
+      failwith "Can't move to opponents point"
+    | Closed { owner; count } ->
+      Move.Stack, Point.Closed { owner; count = count + 1 }
+    | Blot owner when Direction.equal dir owner ->
+      Move.Cover, Point.Closed { owner = dir; count = 2 }
+    | Blot _ -> Hit, Point.Blot dir
+    | Open -> Slot, Point.Blot dir
+  in
+  set board src new_src ~dir;
+  set board dest new_dest ~dir;
+  Ok ({ src; dest; action } : Move.t)
+;;
