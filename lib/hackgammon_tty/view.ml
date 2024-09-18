@@ -31,31 +31,39 @@ let quadrant_positions dir =
 
 let empty_row = "     "
 let h_bar = "━━━━━"
-let clear_checker = [ " ⡎⠉⡆ "; " ⠈⠉  " ]
-let solid_checker = [ " ⣴⣶⡄ "; " ⠙⠛⠁ " ]
+let clear_checker : _ format6 list = [ " ⡎⠉⡆ "; " ⠈⠉  " ]
+let solid_checker : _ format6 list = [ " ⣴⣶⡄ "; " ⠙⠛⠁ " ]
 
-let render_checker = function
-  | Direction.CW -> clear_checker
-  | CCW -> solid_checker
+let orange_fg fmt =
+  let orange = Spices.color "#FF8800" in
+  Spices.(fg orange default |> build) fmt
 ;;
 
-let orange_bg fmt =
-  let orange = Spices.color "#FF8800" in
-  Spices.(bg orange default |> build) fmt
+let render_checker ~selected direction =
+  let fmt = if selected then orange_fg else Fmt.str in
+  match direction with
+  | Direction.CW -> clear_checker |> List.map ~f:fmt
+  | CCW -> solid_checker |> List.map ~f:fmt
 ;;
 
 let render_point ?(selected = false) (point : Point.t) pos level =
-  let fmt = if selected then orange_bg else Fmt.str in
-  let pos_str = fmt " %*d  " 2 pos in
+  let pos_str = Fmt.str " %*d  " 2 pos in
   let header = [ h_bar; pos_str; h_bar ] in
   let empty_rows = List.init ~f:(Fn.const empty_row) in
   let occupied_rows =
     match point with
     | Open -> []
-    | Blot owner -> render_checker owner
+    | Blot owner -> render_checker owner ~selected
     | Closed { owner; count } ->
+      let last_checker_i =
+        match level with
+        | `Top -> count - 1
+        | `Bottom -> 0
+      in
       count
-      |> List.init ~f:(fun _ -> render_checker owner)
+      |> List.init ~f:(fun i ->
+        let selected = i = last_checker_i && selected in
+        render_checker owner ~selected)
       |> List.fold ~init:[] ~f:( @ )
   in
   let fill_rows = 12 - List.length occupied_rows |> empty_rows in
