@@ -54,33 +54,43 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
   | _ -> model, Command.Noop
 ;;
 
+let confirm_selection ({ game; selection; legal_moves; _ } as model) =
+  match selection with
+  | Select.Empty -> failwith "No src selected in pending_move state"
+  | Src src_opts ->
+    let src = Cyclic_list.value src_opts |> Option.value_exn in
+    let dest_opts =
+      List.Assoc.find legal_moves src ~equal:Int.equal
+      |> Option.map ~f:Cyclic_list.of_list
+      |> Option.value_exn
+    in
+    let selection = Select.Dest { src; opts = dest_opts } in
+    { model with selection }
+  | Dest { src; opts } ->
+    let dest = opts |> Cyclic_list.value |> Option.value_exn in
+    let _action, game = Game.move game ~src ~dest |> Or_error.ok_exn in
+    (match game.state with
+     | Pending_move _ ->
+       let legal_moves = Game.legal_moves game in
+       let src_opts =
+         legal_moves |> List.map ~f:(fun (k, _) -> k) |> Select.make
+       in
+       { model with game; selection = Select.Src src_opts }
+     | _ -> { model with game; selection = Empty })
+;;
+
 let handle_pending_move event model =
   let open Minttea in
-  let { game; selection; legal_moves; _ } = model in
   match event with
   | Event.KeyDown (Key "n") ->
-    let selection = Select.next selection in
+    let selection = Select.next model.selection in
     { model with selection }, Command.Noop
   | Event.KeyDown (Key "p") ->
-    let selection = Select.prev selection in
+    let selection = Select.prev model.selection in
     { model with selection }, Command.Noop
   | Event.KeyDown Space ->
-    let open Option.Let_syntax in
-    (match selection with
-     | Empty -> failwith "No src selected in pending_move state"
-     | Src src_opts ->
-       let src = Cyclic_list.value src_opts |> Option.value_exn in
-       let dest_opts =
-         List.Assoc.find legal_moves src ~equal:Int.equal
-         >>| Cyclic_list.of_list
-         |> Option.value_exn
-       in
-       let selection = Select.Dest { src; opts = dest_opts } in
-       { model with selection }, Command.Noop
-     | Dest { src; opts } ->
-       let dest = opts |> Cyclic_list.value |> Option.value_exn in
-       let _action, game = Game.move game ~src ~dest |> Or_error.ok_exn in
-       { model with game; selection = Empty }, Command.Noop)
+    let model = confirm_selection model in
+    model, Command.Noop
   | _ -> model, Command.Noop
 ;;
 
@@ -100,10 +110,10 @@ let view ({ game; perspective; selection; _ } as model) =
   let open Hkgm_tty in
   let board = game.board in
   let src_select, dest_select =
-      match selection with
-      | Empty -> None, None
-      | Src opts -> Cyclic_list.value opts, None
-      | Dest {src; opts } -> Some src, (Cyclic_list.value opts)
+    match selection with
+    | Empty -> None, None
+    | Src opts -> Cyclic_list.value opts, None
+    | Dest { src; opts } -> Some src, Cyclic_list.value opts
   in
   let board_view =
     View.render_board board perspective ?src_select ?dest_select
@@ -114,7 +124,7 @@ let view ({ game; perspective; selection; _ } as model) =
   let centered_banner =
     Banner.large |> Layout.center_h tty_width |> join_lines
   in
-  let h_ruler = View.repeat tty_width "━" |> String.concat in
+  let h_ruler = View.repeat tty_width (Theme.grey "━") |> String.concat in
   (* TODO: move menu rendering to hkgm_tty *)
   let menu = View.render_menu game.state in
   let game_state =

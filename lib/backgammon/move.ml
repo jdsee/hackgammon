@@ -8,6 +8,7 @@ type action =
 type t =
   { src : int;
     dest : int;
-    action : action
+    action : action;
+    direction : Direction.t
   }
 [@@deriving show]

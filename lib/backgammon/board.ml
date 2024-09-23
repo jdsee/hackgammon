@@ -99,5 +99,5 @@ let move board ~src ~dest ~dir =
   in
   set board src new_src ~dir;
   set board dest new_dest ~dir;
-  Ok ({ src; dest; action } : Move.t)
+  Ok ({ src; dest; action; direction = dir } : Move.t)
 ;;
