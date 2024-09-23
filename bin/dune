@@ -2,4 +2,4 @@
  (public_name hackgammon)
  (name main)
  (preprocess (pps ppx_string))
- (libraries base backgammon hackgammon_tty fmt minttea))
+ (libraries base backgammon hkgm_tty hkgm_std fmt minttea))
