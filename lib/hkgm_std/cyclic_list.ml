@@ -3,13 +3,18 @@ type 'a elem =
     mutable next : 'a elem option;
     mutable prev : 'a elem option
   }
+[@@deriving show]
 
-type 'a t = 'a elem option
+type 'a t = 'a elem option [@@deriving show]
 
 let of_list xs =
   let rec aux ?prev ?first xs =
     match xs, prev, first with
-    | value :: [], None, None -> Some { value; prev = None; next = None }
+    | value :: [], None, None ->
+      let singleton = { value; prev = None; next = None } in
+      singleton.prev <- Some singleton;
+      singleton.next <- Some singleton;
+      Some singleton
     | value :: tl, None, None ->
       let first = Some { value; prev = None; next = None } in
       aux tl ?prev:first ?first

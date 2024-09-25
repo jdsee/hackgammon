@@ -7,7 +7,7 @@
 (** {1:cyclic-list Cyclic List} *)
 
 (** The abstract type of a cyclic list. *)
-type 'a t
+type 'a t [@@deriving show]
 
 (** [of_list alist] is the equivalent of [alist] as cyclic list. *)
 val of_list : 'a list -> 'a t
