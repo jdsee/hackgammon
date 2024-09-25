@@ -5,16 +5,11 @@ open Hkgm_std
 type model =
   { game : Game.t;
     perspective : Direction.t;
-    legal_moves : (int, int list) List.Assoc.t;
     selection : Select.t
   }
 
 let initial_model =
-  { game = Game.init ();
-    perspective = Direction.CCW;
-    legal_moves = [];
-    selection = Select.Empty
-  }
+  { game = Game.init (); perspective = Direction.CCW; selection = Select.Empty }
 ;;
 
 let toggle_perspective model =
@@ -30,17 +25,12 @@ let handle_opening event ({ game; perspective; _ } as model) =
      | Opening _ ->
        let perspective = Direction.reverse perspective in
        { model with game; perspective }, Command.Noop
-     | Pending_roll direction | Pending_move { direction; _ } ->
-       let legal_moves = Game.legal_moves game in
-       let src_select =
-         legal_moves |> List.map ~f:(fun (k, _) -> k) |> Select.make
-       in
-       ( { game;
-           selection = Select.Src src_select;
-           legal_moves;
-           perspective = direction
-         },
-         Command.Noop )
+     | Pending_roll direction ->
+       let selection = Select.Empty in
+       { game; selection; perspective = direction }, Command.Noop
+     | Pending_move { direction; options; _ } ->
+       let selection = Select.Src options in
+       { game; selection; perspective = direction }, Command.Noop
      | _ -> failwith "Illegal state change: Opening -> Completed")
   | _ -> model, Command.Noop
 ;;
@@ -49,46 +39,44 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
   let open Minttea in
   match event with
   | Event.KeyDown (Key "r") ->
-    let game' = Game.roll game perspective in
-    { model with game = game' }, Command.Noop
+    let game = Game.roll game perspective in
+    (match game.state with
+     | Pending_move { direction; options; _ } ->
+       let selection = Select.Src options in
+       { game; selection; perspective = direction }, Command.Noop
+     | _ -> failwith "Illegal state change: Pending_roll -> Opening|Completed")
   | _ -> model, Command.Noop
 ;;
 
-let confirm_selection ({ game; selection; legal_moves; _ } as model) =
+let confirm_selection ({ game; selection; perspective; _ } as model) =
   match selection with
   | Select.Empty -> failwith "No src selected in pending_move state"
   | Src src_opts ->
-    let src = Cyclic_list.value src_opts |> Option.value_exn in
-    let dest_opts =
-      List.Assoc.find legal_moves src ~equal:Int.equal
-      |> Option.map ~f:Cyclic_list.of_list
-      |> Option.value_exn
-    in
+    let src, dest_opts = Cyclic_list.value src_opts |> Option.value_exn in
+    let dest_opts = Cyclic_list.of_list dest_opts in
     let selection = Select.Dest { src; opts = dest_opts } in
     { model with selection }
   | Dest { src; opts } ->
     let dest = opts |> Cyclic_list.value |> Option.value_exn in
     let _action, game = Game.move game ~src ~dest |> Or_error.ok_exn in
     (match game.state with
-     | Pending_move _ ->
-       let legal_moves = Game.legal_moves game in
-       let src_opts =
-         legal_moves |> List.map ~f:(fun (k, _) -> k) |> Select.make
-       in
-       { model with game; selection = Select.Src src_opts }
-     | _ -> { model with game; selection = Empty })
+     | Pending_move { options; _ } ->
+       let selection = Select.Src options in
+       { model with game; selection }
+     | _ ->
+       { game; selection = Empty; perspective = Direction.reverse perspective })
 ;;
 
 let handle_pending_move event model =
   let open Minttea in
   match event with
-  | Event.KeyDown (Key "n") ->
+  | Event.KeyDown (Key "k") ->
     let selection = Select.next model.selection in
     { model with selection }, Command.Noop
-  | Event.KeyDown (Key "p") ->
+  | Event.KeyDown (Key "j") ->
     let selection = Select.prev model.selection in
     { model with selection }, Command.Noop
-  | Event.KeyDown Space ->
+  | Event.KeyDown Enter ->
     let model = confirm_selection model in
     model, Command.Noop
   | _ -> model, Command.Noop
@@ -106,14 +94,14 @@ let update event model =
      | Completed _ -> failwith "TODO: handle completed game")
 ;;
 
-let view ({ game; perspective; selection; _ } as model) =
+let view { game; perspective; selection; _ } =
   let open Hkgm_tty in
   let board = game.board in
   let src_select, dest_select =
     match selection with
     | Empty -> None, None
-    | Src opts -> Cyclic_list.value opts, None
-    | Dest { src; opts } -> Some src, Cyclic_list.value opts
+    | Src _ as src -> Select.value src, None
+    | Dest { src; _ } as dest -> Some src, Select.value dest
   in
   let board_view =
     View.render_board board perspective ?src_select ?dest_select
@@ -142,7 +130,6 @@ Current dice: %a
 Perspective: %a
 Current direction: %a
 Selected point: %a
-Legal moves: %a
 |}
       game_state
       (Fmt.Dump.pair (Fmt.Dump.option Fmt.int) (Fmt.Dump.option Fmt.int))
@@ -153,8 +140,6 @@ Legal moves: %a
       (Game.curr_direction game)
       (Fmt.Dump.option Fmt.int)
       src_select
-      (Fmt.Dump.list (Fmt.Dump.pair Fmt.int (Fmt.Dump.list Fmt.int)))
-      model.legal_moves
   in
   [%string
     {|

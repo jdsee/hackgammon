@@ -5,7 +5,7 @@ type Message.t += Tty_resize of Terminal.Size.dimensions option
 
 type screen =
   | Main_menu
-  | Active_game of Screen_active_game.model
+  | Active_game of Active_game_screen.model
   | Settings
 
 type model =
@@ -15,7 +15,7 @@ type model =
   }
 
 let initial_model =
-  { curr_screen = Active_game Screen_active_game.initial_model;
+  { curr_screen = Active_game Active_game_screen.initial_model;
     time_start = Unix.time ();
     last_update = Unix.time ()
   }
@@ -51,7 +51,7 @@ let update event model =
   | _ ->
     (match model.curr_screen with
      | Active_game sub ->
-       let sub, cmd = Screen_active_game.update event sub in
+       let sub, cmd = Active_game_screen.update event sub in
        { model with curr_screen = Active_game sub }, cmd
      | Main_menu -> failwith "Main Menu not yet implemented"
      | Settings -> failwith "Settiings not yet implemented")
@@ -59,7 +59,7 @@ let update event model =
 
 let view model =
   match model.curr_screen with
-  | Active_game sub -> Screen_active_game.view sub
+  | Active_game sub -> Active_game_screen.view sub
   | Main_menu -> failwith "Main Menu not yet implemented"
   | Settings -> failwith "Settiings not yet implemented"
 ;;

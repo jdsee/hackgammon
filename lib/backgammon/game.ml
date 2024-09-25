@@ -1,4 +1,5 @@
 open Base
+open Hkgm_std
 
 type win =
   | Single
@@ -6,11 +7,20 @@ type win =
   | Backgammon
 [@@deriving show]
 
+type move_options = int * int list [@@deriving show]
+
 type pending_move =
   { direction : Direction.t;
-    curr_dice : Dice.double
+    options : move_options Cyclic_list.t;
+    dice : Dice.t
   }
 [@@deriving show]
+
+(* TODO: Decide if this is needed *)
+type opening_roll =
+  { cw : Dice.single option;
+    ccw : Dice.single option
+  }
 
 type opening =
   | Await_first
@@ -40,7 +50,9 @@ let init () =
 let curr_dice game =
   match game.state with
   | Opening (Await_second d) -> Some d, None
-  | Pending_move { curr_dice = d1, d2; _ } -> Some d1, Some d2
+  | Pending_move { dice = Unplayed (d1, d2); _ } -> Some d1, Some d2
+  | Pending_move { dice = Partially_played { unplayed; _ }; _ } ->
+    Some unplayed, None
   | _ -> None, None
 ;;
 
@@ -50,11 +62,14 @@ let curr_direction game =
   | _ -> None
 ;;
 
-let legal_moves game =
-  match game.state with
-  | Pending_move { curr_dice; direction; _ } ->
-    Board.legal_moves game.board curr_dice ~dir:direction
-  | _ -> []
+let legal_moves game dice ~dir =
+  Board.legal_moves game.board dice ~dir |> Cyclic_list.of_list
+
+let make_pending_move game d1 d2 ~dir =
+  let dice = Dice.Unplayed (d1, d2) in
+  (* TODO: Consider dropping redundant list and constructing Cyclic_list right away *)
+  let options = legal_moves game dice ~dir in
+  { game with state = Pending_move { direction = dir; options; dice } }
 ;;
 
 let roll game player =
@@ -72,16 +87,10 @@ let roll game player =
         then player
         else Direction.reverse player
       in
-      { game with
-        state =
-          Pending_move
-            { direction = starting_player;
-              curr_dice = oppenents_roll, players_roll
-            }
-      })
+      make_pending_move game oppenents_roll players_roll ~dir:starting_player)
   | Pending_roll direction ->
-    let curr_dice = Dice.roll_two () in
-    { game with state = Pending_move { direction; curr_dice } }
+    let d1, d2 = Dice.(roll_one (), roll_one ()) in
+    make_pending_move game d1 d2 ~dir:direction
   | Pending_move _ ->
     failwith "Rolling twice is illegal: last roll must be played"
   | Completed _ -> failwith "Can't roll in completed game"
@@ -90,14 +99,20 @@ let roll game player =
 (* TODO: Use result instead of exceptions *)
 let move game ~src ~dest =
   match game.state with
-  | Pending_move { direction = dir; _ } ->
+  | Pending_move { direction = dir; dice; _ } ->
     let open Or_error.Monad_infix in
     Board.move game.board ~src ~dest ~dir
     >>| fun move ->
-    ( move.action,
-      { game with
-        state = Direction.reverse dir |> Pending_roll;
-        history = move :: game.history
-      } )
+    let state =
+      match dice with
+      | Unplayed (d1, d2) ->
+        let distance = abs (dest - src) in
+        let played, unplayed = if d1 = distance then d1, d2 else d2, d1 in
+        let dice = Dice.Partially_played { played; unplayed } in
+        let options = legal_moves game dice ~dir in
+        Pending_move { direction = dir; dice; options }
+      | Partially_played _ -> Pending_roll (Direction.reverse dir)
+    in
+    move.action, { game with state; history = move :: game.history }
   | _ -> failwith "Moves are only allowed after rolling the dice"
 ;;

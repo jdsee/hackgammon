@@ -1,15 +1,14 @@
 open! Base
+open Backgammon
 open Hkgm_std
 
 type t =
   | Empty
-  | Src of int Cyclic_list.t
+  | Src of Game.move_options Cyclic_list.t
   | Dest of
       { src : int;
         opts : int Cyclic_list.t
       }
-
-let make = Cyclic_list.of_list
 
 let next = function
   | Empty -> assert false
@@ -24,7 +23,7 @@ let prev = function
 ;;
 
 let value = function
-  | Empty -> assert false
-  | Src opts -> Cyclic_list.value opts
+  | Empty -> None
+  | Src opts -> opts |> Cyclic_list.value |> Option.map ~f:(fun (src, _) -> src)
   | Dest { opts; _ } -> Cyclic_list.value opts
 ;;
