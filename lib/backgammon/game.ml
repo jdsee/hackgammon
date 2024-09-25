@@ -64,6 +64,7 @@ let curr_direction game =
 
 let legal_moves game dice ~dir =
   Board.legal_moves game.board dice ~dir |> Cyclic_list.of_list
+;;
 
 let make_pending_move game d1 d2 ~dir =
   let dice = Dice.Unplayed (d1, d2) in
@@ -100,9 +101,8 @@ let roll game player =
 let move game ~src ~dest =
   match game.state with
   | Pending_move { direction = dir; dice; _ } ->
-    let open Or_error.Monad_infix in
-    Board.move game.board ~src ~dest ~dir
-    >>| fun move ->
+    let open Or_error.Let_syntax in
+    let%map move, board = Board.move game.board ~src ~dest ~dir in
     let state =
       match dice with
       | Unplayed (d1, d2) ->
@@ -113,6 +113,6 @@ let move game ~src ~dest =
         Pending_move { direction = dir; dice; options }
       | Partially_played _ -> Pending_roll (Direction.reverse dir)
     in
-    move.action, { game with state; history = move :: game.history }
+    move.action, { board; state; history = move :: game.history }
   | _ -> failwith "Moves are only allowed after rolling the dice"
 ;;

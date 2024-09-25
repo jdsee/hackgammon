@@ -1,6 +1,16 @@
 open Base
 
-type t = Point.t array [@@deriving show, equal]
+type bar =
+  { cw : int;
+    ccw : int
+  }
+[@@deriving show, equal]
+
+type t =
+  { points : Point.t array;
+    bar : bar
+  }
+[@@deriving show, equal]
 
 let total_points = 24
 
@@ -16,22 +26,25 @@ let index_to_pos i = function
 
 let init () : t =
   let open Point in
-  Array.init total_points ~f:(function
-    | 0 -> Closed { owner = CCW; count = 2 }
-    | 5 -> Closed { owner = CW; count = 5 }
-    | 7 -> Closed { owner = CW; count = 3 }
-    | 11 -> Closed { owner = CCW; count = 5 }
-    | 12 -> Closed { owner = CW; count = 5 }
-    | 16 -> Closed { owner = CCW; count = 3 }
-    | 18 -> Closed { owner = CCW; count = 5 }
-    | 23 -> Closed { owner = CW; count = 2 }
-    | _ -> Open)
+  let points =
+    Array.init total_points ~f:(function
+      | 0 -> Closed { owner = CCW; count = 2 }
+      | 5 -> Closed { owner = CW; count = 5 }
+      | 7 -> Closed { owner = CW; count = 3 }
+      | 11 -> Closed { owner = CCW; count = 5 }
+      | 12 -> Closed { owner = CW; count = 5 }
+      | 16 -> Closed { owner = CCW; count = 3 }
+      | 18 -> Closed { owner = CCW; count = 5 }
+      | 23 -> Closed { owner = CW; count = 2 }
+      | _ -> Open)
+  in
+  { points; bar = { cw = 0; ccw = 0 } }
 ;;
 
 let get board pos ~dir =
   let i = pos_to_index pos dir in
   if 0 <= i && i <= 23
-  then Array.get board i |> Ok
+  then Array.get board.points i |> Ok
   else Or_error.errorf "Point %d not on board" pos
 ;;
 
@@ -77,31 +90,37 @@ let move board ~src ~dest ~dir =
   let ( let* ) x f = Or_error.bind x ~f in
   let* src_point = get board src ~dir in
   let* dest_point = get board dest ~dir in
-  let new_src =
+  let* new_src =
     match src_point with
-    | Point.Open -> failwith "Can't move from open point"
-    | (Blot owner | Closed { owner; _ }) when not (Direction.equal dir owner) ->
-      failwith "Can't move checker from inactive player"
-    | Blot _ -> Point.Open
+    | Point.Open -> Or_error.errorf "Can't move from open point"
+    | (Blot owner | Closed { owner; _ }) when not Direction.(dir == owner) ->
+      Or_error.errorf "Can't move checker from inactive player"
+    | Blot _ -> Ok Point.Open
     | Closed { owner; count } ->
       if count > 1
-      then Point.Closed { owner; count = count - 1 }
-      else Point.Blot owner
+      then Ok (Point.Closed { owner; count = count - 1 })
+      else Ok (Point.Blot owner)
   in
-  let action, new_dest =
+  let* action, new_dest =
     match dest_point with
-    | Closed { owner; _ } when not (Direction.equal dir owner) ->
-      failwith "Can't move to opponents point"
+    | Closed { owner; _ } when not Direction.(dir == owner) ->
+      Or_error.errorf "Can't move to opponents point"
     | Closed { owner; count } ->
-      Move.Stack, Point.Closed { owner; count = count + 1 }
+      Ok (Move.Stack, Point.Closed { owner; count = count + 1 })
     | Blot owner when Direction.equal dir owner ->
-      Move.Cover, Point.Closed { owner = dir; count = 2 }
-    | Blot _ ->
-      (* TODO: Move hit checker to bar *)
-      Hit, Point.Blot dir
-    | Open -> Slot, Point.Blot dir
+      Ok (Move.Cover, Point.Closed { owner = dir; count = 2 })
+    | Blot _ -> Ok (Hit, Point.Blot dir)
+    | Open -> Ok (Slot, Point.Blot dir)
   in
-  set board src new_src ~dir;
-  set board dest new_dest ~dir;
-  Ok ({ src; dest; action; direction = dir } : Move.t)
+  let opponent_dir = Direction.reverse dir in
+  let bar =
+    match action, opponent_dir with
+    | Hit, CW -> { board.bar with cw = board.bar.cw + 1 }
+    | Hit, CCW -> { board.bar with ccw = board.bar.ccw + 1 }
+    | _ -> board.bar
+  in
+  let move : Move.t = { src; dest; action; direction = dir } in
+  set board.points src new_src ~dir;
+  set board.points dest new_dest ~dir;
+  Ok (move, { board with bar })
 ;;
