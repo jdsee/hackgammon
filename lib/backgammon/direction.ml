@@ -8,8 +8,9 @@ let pp fmt = function
   | CCW -> Fmt.pf fmt "●"
 ;;
 
+let ( == ) = equal
+
 let reverse = function
   | CW -> CCW
   | CCW -> CW
 ;;
-

@@ -41,33 +41,35 @@ let set board pos point ~dir =
 ;;
 
 let can_move board src dest ~dir =
+  let open Point in
   let point = get board ~dir in
   match point src, point dest with
   | Error _, _ | _, Error _ -> false
   | Ok src_point, Ok dest_point ->
-    (match Point.owner_of src_point, Point.owner_of dest_point with
-     | Some src_owner, Some dest_owner -> Direction.equal src_owner dest_owner
-     | Some _, None -> true
-     | None, _ -> false)
+    (match src_point, dest_point with
+     | _, Open | _, Blot _ -> true
+     | src_point, Closed { owner = dest_owner; _ } ->
+       let src_owner = Point.owner_of src_point in
+       src_owner
+       |> Option.map ~f:(Direction.equal dest_owner)
+       |> Option.value ~default:false)
 ;;
 
 let legal_moves board (dice : Dice.t) ~dir =
-  (* TODO: This might be more suitable to an imperative impl *)
-  let d1, d2 = dice in
-  board
-  |> Array.to_list
-  |> List.filter_mapi ~f:(fun i point ->
-    match point with
-    | (Point.Blot owner | Closed { owner; _ }) when Direction.equal owner dir ->
+  let keep_legal src d =
+    let dest = src - d in
+    let move_possible = can_move board src dest ~dir in
+    Option.some_if move_possible (src, dest)
+  in
+  let accessible_destinations i = function
+    | (Point.Blot owner | Closed { owner; _ }) when Direction.(owner == dir) ->
       let src = index_to_pos i dir in
-      let keep_legal dest =
-        Option.some_if (can_move board src dest ~dir) (src, dest)
-      in
-      [ keep_legal (src - d1); keep_legal (src - d2) ]
-      |> List.filter_opt
-      |> Some
-    | _ -> None)
-  |> List.concat_no_order
+      Dice.unplayed dice |> List.filter_map ~f:(keep_legal src)
+    | _ -> []
+  in
+  board.points
+  |> Array.to_list
+  |> List.concat_mapi ~f:accessible_destinations
   |> List.Assoc.sort_and_group ~compare:Int.compare
 ;;
 
@@ -94,7 +96,9 @@ let move board ~src ~dest ~dir =
       Move.Stack, Point.Closed { owner; count = count + 1 }
     | Blot owner when Direction.equal dir owner ->
       Move.Cover, Point.Closed { owner = dir; count = 2 }
-    | Blot _ -> Hit, Point.Blot dir
+    | Blot _ ->
+      (* TODO: Move hit checker to bar *)
+      Hit, Point.Blot dir
     | Open -> Slot, Point.Blot dir
   in
   set board src new_src ~dir;
