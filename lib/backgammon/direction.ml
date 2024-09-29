@@ -9,6 +9,7 @@ let pp fmt = function
 ;;
 
 let ( == ) = equal
+let ( != ) a b = not @@ equal a b
 
 let reverse = function
   | CW -> CCW

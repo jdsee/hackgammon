@@ -1,6 +1,5 @@
 open Base
 open Backgammon
-open Hkgm_std
 
 type model =
   { game : Game.t;
@@ -29,7 +28,7 @@ let handle_opening event ({ game; perspective; _ } as model) =
        let selection = Select.Empty in
        { game; selection; perspective = direction }, Command.Noop
      | Pending_move { direction; options; _ } ->
-       let selection = Select.Src options in
+       let selection = Select.make options in
        { game; selection; perspective = direction }, Command.Noop
      | _ -> failwith "Illegal state change: Opening -> Completed")
   | _ -> model, Command.Noop
@@ -42,29 +41,24 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
     let game = Game.roll game perspective in
     (match game.state with
      | Pending_move { direction; options; _ } ->
-       let selection = Select.Src options in
+       let selection = Select.make options in
        { game; selection; perspective = direction }, Command.Noop
      | _ -> failwith "Illegal state change: Pending_roll -> Opening|Completed")
   | _ -> model, Command.Noop
 ;;
 
 let confirm_selection ({ game; selection; perspective; _ } as model) =
-  match selection with
-  | Select.Empty -> failwith "No src selected in pending_move state"
-  | Src src_opts ->
-    let src, dest_opts = Cyclic_list.value src_opts |> Option.value_exn in
-    let dest_opts = Cyclic_list.of_list dest_opts in
-    let selection = Select.Dest { src; opts = dest_opts } in
-    { model with selection }
-  | Dest { src; opts } ->
-    let dest = opts |> Cyclic_list.value |> Option.value_exn in
+  (* TODO: Allow user to cancel selection and confirm before turn changes *)
+  match Select.confirm selection with
+  | `Choice (src, dest) ->
     let _action, game = Game.move game ~src ~dest |> Or_error.ok_exn in
     (match game.state with
      | Pending_move { options; _ } ->
-       let selection = Select.Src options in
+       let selection = Select.make options in
        { model with game; selection }
      | _ ->
        { game; selection = Empty; perspective = Direction.reverse perspective })
+  | `Sub_select selection -> { model with selection }
 ;;
 
 let handle_pending_move event model =
@@ -130,6 +124,7 @@ Current dice: %a
 Perspective: %a
 Current direction: %a
 Selected point: %a
+Bar: %a
 |}
       game_state
       (Fmt.Dump.pair (Fmt.Dump.option Fmt.int) (Fmt.Dump.option Fmt.int))
@@ -140,6 +135,8 @@ Selected point: %a
       (Game.curr_direction game)
       (Fmt.Dump.option Fmt.int)
       src_select
+      (Bar.pp)
+      (Board.bar board)
   in
   [%string
     {|

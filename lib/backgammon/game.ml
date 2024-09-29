@@ -11,7 +11,7 @@ type move_options = int * int list [@@deriving show]
 
 type pending_move =
   { direction : Direction.t;
-    options : move_options Cyclic_list.t;
+    options : (int * int) list; (* TODO: Maybe Move_options is a better name *)
     dice : Dice.t
   }
 [@@deriving show]
@@ -40,11 +40,11 @@ type state =
 type t =
   { board : Board.t;
     state : state;
-    history : Move.t list
+    move_log : Move.t list
   }
 
 let init () =
-  { board = Board.init (); state = Opening Await_first; history = [] }
+  { board = Board.init (); state = Opening Await_first; move_log = [] }
 ;;
 
 let curr_dice game =
@@ -62,14 +62,10 @@ let curr_direction game =
   | _ -> None
 ;;
 
-let legal_moves game dice ~dir =
-  Board.legal_moves game.board dice ~dir |> Cyclic_list.of_list
-;;
-
 let make_pending_move game d1 d2 ~dir =
   let dice = Dice.Unplayed (d1, d2) in
-  (* TODO: Consider dropping redundant list and constructing Cyclic_list right away *)
-  let options = legal_moves game dice ~dir in
+  (* TODO: Consider constructing Cyclic_list right away *)
+  let options = Board.legal_moves game.board dice ~dir in
   { game with state = Pending_move { direction = dir; options; dice } }
 ;;
 
@@ -99,20 +95,20 @@ let roll game player =
 
 (* TODO: Use result instead of exceptions *)
 let move game ~src ~dest =
+  let open Let_syntax.Or_error in
   match game.state with
   | Pending_move { direction = dir; dice; _ } ->
-    let open Or_error.Let_syntax in
-    let%map move, board = Board.move game.board ~src ~dest ~dir in
+    let+ move, board = Board.move game.board ~src ~dest ~dir in
     let state =
       match dice with
       | Unplayed (d1, d2) ->
         let distance = abs (dest - src) in
         let played, unplayed = if d1 = distance then d1, d2 else d2, d1 in
         let dice = Dice.Partially_played { played; unplayed } in
-        let options = legal_moves game dice ~dir in
+        let options = Board.legal_moves board dice ~dir in
         Pending_move { direction = dir; dice; options }
       | Partially_played _ -> Pending_roll (Direction.reverse dir)
     in
-    move.action, { board; state; history = move :: game.history }
+    move.action, { board; state; move_log = move :: game.move_log }
   | _ -> failwith "Moves are only allowed after rolling the dice"
 ;;

@@ -1,14 +1,9 @@
 open Base
-
-type bar =
-  { cw : int;
-    ccw : int
-  }
-[@@deriving show, equal]
+open Hkgm_std
 
 type t =
   { points : Point.t array;
-    bar : bar
+    bar : Bar.t
   }
 [@@deriving show, equal]
 
@@ -53,46 +48,78 @@ let set board pos point ~dir =
   Array.set board i point
 ;;
 
+let bar board = board.bar
+
 let can_move board src dest ~dir =
-  let open Point in
+  let open Let_syntax.Option in
+  let open Option.Monad_infix in
   let point = get board ~dir in
-  match point src, point dest with
-  | Error _, _ | _, Error _ -> false
-  | Ok src_point, Ok dest_point ->
-    (match src_point, dest_point with
-     | _, Open | _, Blot _ -> true
-     | src_point, Closed { owner = dest_owner; _ } ->
-       let src_owner = Point.owner_of src_point in
-       src_owner
-       |> Option.map ~f:(Direction.equal dest_owner)
-       |> Option.value ~default:false)
+  Or_error.both (point src) (point dest)
+  |> Or_error.ok
+  >>= (function
+         | _, Open | _, Blot _ -> Some true
+         | src_point, Closed { owner = dest_owner; _ } ->
+           let+ src_owner = Point.owner_of src_point in
+           Direction.(src_owner == dest_owner))
+  |> Option.value ~default:false
 ;;
 
-let legal_moves board (dice : Dice.t) ~dir =
-  let keep_legal src d =
-    let dest = src - d in
-    let move_possible = can_move board src dest ~dir in
-    Option.some_if move_possible (src, dest)
+let is_owned_by board pos ~dir =
+  get board pos ~dir
+  |> Result.ok
+  |> Option.bind ~f:Point.owner_of
+  |> Option.map ~f:(Direction.equal dir)
+  |> Option.value ~default:false
+;;
+
+let can_bear_off board src roll ~dir =
+  if Bar.must_re_enter board.bar ~dir
+  then false
+  else (
+    let last_checker =
+      List.range total_points 1 ~stop:`inclusive ~stride:(-1)
+      |> List.find ~f:(is_owned_by board ~dir)
+      |> Option.value ~default:0
+    in
+    let all_checkers_home = last_checker <= 6 in
+    let exact_bear_off = src = roll in
+    let last_checker_bear_off = last_checker = src && last_checker = roll in
+    all_checkers_home && (exact_bear_off || last_checker_bear_off))
+;;
+
+let legal_moves board dice ~dir =
+  let get_point = get board ~dir in
+  let to_potential_move src roll =
+    let dest = src - roll in
+    match get_point src, get_point dest with
+    | Error _, _ -> None
+    | _, Error _ ->
+      if can_bear_off board src roll ~dir then Some (src, 0) else None
+    | Ok src_point, Ok dest_point ->
+      (match src_point, dest_point with
+       | _, Blot _ | _, Open -> Some (src, dest)
+       | Blot src_owner, Closed { owner = dest_owner; _ }
+       | Closed { owner = src_owner; _ }, Closed { owner = dest_owner; _ }
+         when Direction.(src_owner == dest_owner) -> Some (src, dest)
+       | _ -> None)
   in
-  let accessible_destinations i = function
+  let legal_moves_from i = function
     | (Point.Blot owner | Closed { owner; _ }) when Direction.(owner == dir) ->
       let src = index_to_pos i dir in
-      Dice.unplayed dice |> List.filter_map ~f:(keep_legal src)
+      Dice.unplayed dice |> List.filter_map ~f:(to_potential_move src)
     | _ -> []
   in
-  board.points
-  |> Array.to_list
-  |> List.concat_mapi ~f:accessible_destinations
-  |> List.Assoc.sort_and_group ~compare:Int.compare
+  if Bar.must_re_enter board.bar ~dir
+  then Bar.re_entry_moves get_point dice ~dir
+  else board.points |> Array.to_list |> List.concat_mapi ~f:legal_moves_from
 ;;
 
 let move board ~src ~dest ~dir =
-  let ( let* ) x f = Or_error.bind x ~f in
-  let* src_point = get board src ~dir in
-  let* dest_point = get board dest ~dir in
-  let* new_src =
+  let open Let_syntax.Or_error in
+  let move_src src =
+    let* src_point = get board src ~dir in
     match src_point with
-    | Point.Open -> Or_error.errorf "Can't move from open point"
+    | Open -> Or_error.errorf "Can't move from open point"
     | (Blot owner | Closed { owner; _ }) when not Direction.(dir == owner) ->
       Or_error.errorf "Can't move checker from inactive player"
     | Blot _ -> Ok Point.Open
@@ -101,26 +128,37 @@ let move board ~src ~dest ~dir =
       then Ok (Point.Closed { owner; count = count - 1 })
       else Ok (Point.Blot owner)
   in
-  let* action, new_dest =
+  let move_dest dest =
+    let* dest_point = get board dest ~dir in
     match dest_point with
     | Closed { owner; _ } when not Direction.(dir == owner) ->
       Or_error.errorf "Can't move to opponents point"
     | Closed { owner; count } ->
-      Ok (Move.Stack, Point.Closed { owner; count = count + 1 })
+      Ok (Move.Action.Stack, Point.Closed { owner; count = count + 1 })
     | Blot owner when Direction.equal dir owner ->
-      Ok (Move.Cover, Point.Closed { owner = dir; count = 2 })
+      Ok (Cover, Point.Closed { owner = dir; count = 2 })
     | Blot _ -> Ok (Hit, Point.Blot dir)
     | Open -> Ok (Slot, Point.Blot dir)
   in
-  let opponent_dir = Direction.reverse dir in
-  let bar =
-    match action, opponent_dir with
-    | Hit, CW -> { board.bar with cw = board.bar.cw + 1 }
-    | Hit, CCW -> { board.bar with ccw = board.bar.ccw + 1 }
-    | _ -> board.bar
+  let action, new_src, new_dest =
+    match src, dest with
+    | src, 0 ->
+      (* Bear-Off *)
+      let new_src = move_src src |> Or_error.ok_exn in
+      Move.Action.Bear_off, Some new_src, None
+    | 0, dest ->
+      (* Re-Enter *)
+      let action, new_dest = move_dest dest |> Or_error.ok_exn in
+      Re_enter action, None, Some new_dest
+    | src, dest ->
+      (* Advance *)
+      let new_src = move_src src |> Or_error.ok_exn in
+      let action, new_dest = move_dest dest |> Or_error.ok_exn in
+      action, Some new_src, Some new_dest
   in
+  Option.iter new_src ~f:(set board.points src ~dir);
+  Option.iter new_dest ~f:(set board.points dest ~dir);
+  let bar = Bar.update board.bar action ~dir in
   let move : Move.t = { src; dest; action; direction = dir } in
-  set board.points src new_src ~dir;
-  set board.points dest new_dest ~dir;
   Ok (move, { board with bar })
 ;;
