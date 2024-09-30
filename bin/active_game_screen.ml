@@ -127,7 +127,7 @@ Selected point: %a
 Bar: %a
 |}
       game_state
-      (Fmt.Dump.pair (Fmt.Dump.option Fmt.int) (Fmt.Dump.option Fmt.int))
+      Dice.pp
       (Game.curr_dice game)
       Direction.pp
       perspective
@@ -135,7 +135,7 @@ Bar: %a
       (Game.curr_direction game)
       (Fmt.Dump.option Fmt.int)
       src_select
-      (Bar.pp)
+      Bar.pp
       (Board.bar board)
   in
   [%string

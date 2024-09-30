@@ -24,7 +24,7 @@ let re_entry_moves get_point dice ~dir =
     | Point.Closed { owner; _ } when Direction.(owner != dir) -> None
     | _ -> Some (0, roll)
   in
-  Dice.unplayed dice |> List.filter_map ~f:keep_legal_plays
+  dice |> List.filter_map ~f:keep_legal_plays
 ;;
 
 let hit bar ~dir =

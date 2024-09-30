@@ -106,7 +106,7 @@ let legal_moves board dice ~dir =
   let legal_moves_from i = function
     | (Point.Blot owner | Closed { owner; _ }) when Direction.(owner == dir) ->
       let src = index_to_pos i dir in
-      Dice.unplayed dice |> List.filter_map ~f:(to_potential_move src)
+      dice |> List.filter_map ~f:(to_potential_move src)
     | _ -> []
   in
   if Bar.must_re_enter board.bar ~dir

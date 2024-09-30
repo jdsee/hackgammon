@@ -24,7 +24,7 @@ type opening_roll =
 
 type opening =
   | Await_first
-  | Await_second of Dice.single
+  | Await_second of Dice.Single.t
 [@@deriving show]
 
 type state =
@@ -49,11 +49,9 @@ let init () =
 
 let curr_dice game =
   match game.state with
-  | Opening (Await_second d) -> Some d, None
-  | Pending_move { dice = Unplayed (d1, d2); _ } -> Some d1, Some d2
-  | Pending_move { dice = Partially_played { unplayed; _ }; _ } ->
-    Some unplayed, None
-  | _ -> None, None
+  | Opening (Await_second d) -> [ d ]
+  | Pending_move { dice; _ } -> dice
+  | _ -> []
 ;;
 
 let curr_direction game =
@@ -62,8 +60,7 @@ let curr_direction game =
   | _ -> None
 ;;
 
-let make_pending_move game d1 d2 ~dir =
-  let dice = Dice.Unplayed (d1, d2) in
+let make_pending_move game dice ~dir =
   (* TODO: Consider constructing Cyclic_list right away *)
   let options = Board.legal_moves game.board dice ~dir in
   { game with state = Pending_move { direction = dir; options; dice } }
@@ -72,10 +69,10 @@ let make_pending_move game d1 d2 ~dir =
 let roll game player =
   match game.state with
   | Opening Await_first ->
-    let roll = Dice.roll_one () in
+    let roll = Dice.roll_single () in
     { game with state = Opening (Await_second roll) }
   | Opening (Await_second oppenents_roll) ->
-    let players_roll = Dice.roll_one () in
+    let players_roll = Dice.roll_single () in
     if players_roll = oppenents_roll
     then { game with state = Opening Await_first }
     else (
@@ -84,10 +81,11 @@ let roll game player =
         then player
         else Direction.reverse player
       in
-      make_pending_move game oppenents_roll players_roll ~dir:starting_player)
+      let dice = [ oppenents_roll; players_roll ] in
+      make_pending_move game dice ~dir:starting_player)
   | Pending_roll direction ->
-    let d1, d2 = Dice.(roll_one (), roll_one ()) in
-    make_pending_move game d1 d2 ~dir:direction
+    let dice = Dice.roll () in
+    make_pending_move game dice ~dir:direction
   | Pending_move _ ->
     failwith "Rolling twice is illegal: last roll must be played"
   | Completed _ -> failwith "Can't roll in completed game"
@@ -99,15 +97,14 @@ let move game ~src ~dest =
   match game.state with
   | Pending_move { direction = dir; dice; _ } ->
     let+ move, board = Board.move game.board ~src ~dest ~dir in
+    let played = (abs (dest - src)) in
+    let dice = Dice.play dice played in
     let state =
       match dice with
-      | Unplayed (d1, d2) ->
-        let distance = abs (dest - src) in
-        let played, unplayed = if d1 = distance then d1, d2 else d2, d1 in
-        let dice = Dice.Partially_played { played; unplayed } in
-        let options = Board.legal_moves board dice ~dir in
-        Pending_move { direction = dir; dice; options }
-      | Partially_played _ -> Pending_roll (Direction.reverse dir)
+      | [] -> Pending_roll (Direction.reverse dir)
+      | unplayed ->
+        let options = Board.legal_moves board unplayed ~dir in
+        Pending_move { direction = dir; dice = unplayed; options }
     in
     move.action, { board; state; move_log = move :: game.move_log }
   | _ -> failwith "Moves are only allowed after rolling the dice"
