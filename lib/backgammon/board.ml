@@ -94,13 +94,13 @@ let legal_moves board dice ~dir =
     match get_point src, get_point dest with
     | Error _, _ -> None
     | _, Error _ ->
-      if can_bear_off board src roll ~dir then Some (src, 0) else None
+      if can_bear_off board src roll ~dir then Some (src, roll) else None
     | Ok src_point, Ok dest_point ->
       (match src_point, dest_point with
-       | _, Blot _ | _, Open -> Some (src, dest)
+       | _, Blot _ | _, Open -> Some (src, roll)
        | Blot src_owner, Closed { owner = dest_owner; _ }
        | Closed { owner = src_owner; _ }, Closed { owner = dest_owner; _ }
-         when Direction.(src_owner == dest_owner) -> Some (src, dest)
+         when Direction.(src_owner == dest_owner) -> Some (src, roll)
        | _ -> None)
   in
   let legal_moves_from i = function
@@ -114,7 +114,7 @@ let legal_moves board dice ~dir =
   else board.points |> Array.to_list |> List.concat_mapi ~f:legal_moves_from
 ;;
 
-let move board ~src ~dest ~dir =
+let move board ~src ~roll ~dir =
   let open Let_syntax.Or_error in
   let move_src src =
     let* src_point = get board src ~dir in
@@ -124,7 +124,7 @@ let move board ~src ~dest ~dir =
       Or_error.errorf "Can't move checker from inactive player"
     | Blot _ -> Ok Point.Open
     | Closed { owner; count } ->
-      if count > 1
+      if count > 2
       then Ok (Point.Closed { owner; count = count - 1 })
       else Ok (Point.Blot owner)
   in
@@ -140,25 +140,31 @@ let move board ~src ~dest ~dir =
     | Blot _ -> Ok (Hit, Point.Blot dir)
     | Open -> Ok (Slot, Point.Blot dir)
   in
-  let action, new_src, new_dest =
-    match src, dest with
-    | src, 0 ->
-      (* Bear-Off *)
-      let new_src = move_src src |> Or_error.ok_exn in
-      Move.Action.Bear_off, Some new_src, None
-    | 0, dest ->
-      (* Re-Enter *)
-      let action, new_dest = move_dest dest |> Or_error.ok_exn in
-      Re_enter action, None, Some new_dest
-    | src, dest ->
-      (* Advance *)
-      let new_src = move_src src |> Or_error.ok_exn in
-      let action, new_dest = move_dest dest |> Or_error.ok_exn in
-      action, Some new_src, Some new_dest
+  let commit moves =
+    moves
+    |> List.filter_opt
+    |> List.iter ~f:(fun (pos, point) -> set board.points pos point ~dir)
   in
-  Option.iter new_src ~f:(set board.points src ~dir);
-  Option.iter new_dest ~f:(set board.points dest ~dir);
+  let action, src_move, dest_move =
+    let bearing_off = can_bear_off board src roll ~dir in
+    let re_entering = src = 0 in
+    if bearing_off
+    then (
+      let new_src = move_src src |> Or_error.ok_exn in
+      Move.Action.Bear_off, Some (src, new_src), None)
+    else if re_entering
+    then (
+      let dest = Bar.re_entry_pos_of roll in
+      let action, new_dest = move_dest dest |> Or_error.ok_exn in
+      Re_enter action, None, Some (dest, new_dest))
+    else (
+      let dest = src - roll in
+      let new_src = move_src src |> Or_error.ok_exn in
+      let action, new_dest = move_dest dest |> Or_error.ok_exn in
+      action, Some (src, new_src), Some (dest, new_dest))
+  in
+  commit [ src_move; dest_move ];
   let bar = Bar.update board.bar action ~dir in
-  let move : Move.t = { src; dest; action; direction = dir } in
+  let move : Move.t = { src; roll; action; direction = dir } in
   Ok (move, { board with bar })
 ;;

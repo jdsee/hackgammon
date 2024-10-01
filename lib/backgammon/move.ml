@@ -11,7 +11,7 @@ end
 
 type t =
   { src : int;
-    dest : int;
+    roll : Dice.Single.t;
     action : Action.t;
     direction : Direction.t
   }

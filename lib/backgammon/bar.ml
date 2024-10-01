@@ -12,9 +12,13 @@ let must_re_enter bar ~dir =
   | CCW -> bar.ccw > 0
 ;;
 
+let re_entry_pos_of roll =
+  let total_points = 24 in
+  total_points - roll + 1
+;;
+
 let re_entry_moves get_point dice ~dir =
   let open Option.Monad_infix in
-  let re_entry_pos_of roll = 24 + 1 - roll in
   let keep_legal_plays roll =
     roll
     |> re_entry_pos_of

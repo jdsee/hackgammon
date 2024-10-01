@@ -1,12 +1,14 @@
 open Base
+open Backgammon
 open Hkgm_std
+open Let_syntax.Option
 
 type t =
   | Empty
-  | Src of (int * int list) Cyclic_list.t
+  | Src of (int * Dice.t) Cyclic_list.t
   | Dest of
       { src : int;
-        opts : int Cyclic_list.t
+        dice : Dice.Single.t Cyclic_list.t
       }
 
 let make move_options =
@@ -15,39 +17,43 @@ let make move_options =
   in
   match options_by_src with
   | [] -> Empty
-  | [ (src, dests) ] -> Dest { src; opts = Cyclic_list.of_list dests }
+  | [ (src, dests) ] -> Dest { src; dice = Cyclic_list.of_list dests }
   | move_options -> Src (Cyclic_list.of_list move_options)
 ;;
 
 let next = function
   | Empty -> assert false
   | Src opts -> Src (Cyclic_list.next opts)
-  | Dest { src; opts } -> Dest { src; opts = Cyclic_list.next opts }
+  | Dest { src; dice } -> Dest { src; dice = Cyclic_list.next dice }
 ;;
 
 let prev = function
   | Empty -> assert false
   | Src opts -> Src (Cyclic_list.prev opts)
-  | Dest { src; opts } -> Dest { src; opts = Cyclic_list.prev opts }
+  | Dest { src; dice } -> Dest { src; dice = Cyclic_list.prev dice }
 ;;
 
-let value = function
+let curr_pos = function
   | Empty -> None
   | Src opts -> opts |> Cyclic_list.value |> Option.map ~f:(fun (src, _) -> src)
-  | Dest { opts; _ } -> Cyclic_list.value opts
+  | Dest { src; dice } ->
+    let+ roll = Cyclic_list.value dice in
+    (match src with
+     | 0 -> Bar.re_entry_pos_of roll
+     | _ -> src - roll)
 ;;
 
 let confirm = function
   | Empty -> failwith "Cannot confirm Empty selection"
   | Src src_opts ->
-    let src, dest_opts = Cyclic_list.value src_opts |> Option.value_exn in
-    (match dest_opts with
-     | [ dest ] -> `Choice (src, dest)
+    let src, dice = Cyclic_list.value src_opts |> Option.value_exn in
+    (match dice with
+     | [ roll ] -> `Choice (src, roll)
      | _ ->
-       let opts = Cyclic_list.of_list dest_opts in
-       let selection = Dest { src; opts } in
+       let dice = Cyclic_list.of_list dice in
+       let selection = Dest { src; dice } in
        `Sub_select selection)
-  | Dest { src; opts } ->
-    let dest = opts |> Cyclic_list.value |> Option.value_exn in
-    `Choice (src, dest)
+  | Dest { src; dice } ->
+    let roll = dice |> Cyclic_list.value |> Option.value_exn in
+    `Choice (src, roll)
 ;;

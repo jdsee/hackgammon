@@ -26,10 +26,10 @@ let roll () =
   if Single.equal fst snd then [ fst; fst; fst; fst ] else [ fst; snd ]
 ;;
 
-let play dice roll =
+let update dice played =
   let rec loop ?(acc = []) = function
     | [] -> acc
-    | hd :: tl when hd = roll -> List.rev acc @ tl
+    | hd :: tl when hd = played -> List.rev acc @ tl
     | hd :: tl -> loop ~acc:(hd :: acc) tl
   in
   loop dice

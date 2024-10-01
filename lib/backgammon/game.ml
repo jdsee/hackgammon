@@ -92,13 +92,13 @@ let roll game player =
 ;;
 
 (* TODO: Use result instead of exceptions *)
-let move game ~src ~dest =
+let move game ~src ~roll =
+  Logs.debug (fun m -> m "Moving from %d with %d eyes" src roll);
   let open Let_syntax.Or_error in
   match game.state with
   | Pending_move { direction = dir; dice; _ } ->
-    let+ move, board = Board.move game.board ~src ~dest ~dir in
-    let played = (abs (dest - src)) in
-    let dice = Dice.play dice played in
+    let+ move, board = Board.move game.board ~src ~roll ~dir in
+    let dice = Dice.update dice roll in
     let state =
       match dice with
       | [] -> Pending_roll (Direction.reverse dir)

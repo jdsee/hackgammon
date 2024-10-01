@@ -50,8 +50,8 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
 let confirm_selection ({ game; selection; perspective; _ } as model) =
   (* TODO: Allow user to cancel selection and confirm before turn changes *)
   match Select.confirm selection with
-  | `Choice (src, dest) ->
-    let _action, game = Game.move game ~src ~dest |> Or_error.ok_exn in
+  | `Choice (src, roll) ->
+    let _action, game = Game.move game ~src ~roll |> Or_error.ok_exn in
     (match game.state with
      | Pending_move { options; _ } ->
        let selection = Select.make options in
@@ -94,8 +94,8 @@ let view { game; perspective; selection; _ } =
   let src_select, dest_select =
     match selection with
     | Empty -> None, None
-    | Src _ as src -> Select.value src, None
-    | Dest { src; _ } as dest -> Some src, Select.value dest
+    | Src _ as src -> Select.curr_pos src, None
+    | Dest { src; _ } as dest -> Some src, Select.curr_pos dest
   in
   let board_view =
     View.render_board board perspective ?src_select ?dest_select
@@ -116,6 +116,11 @@ let view { game; perspective; selection; _ } =
     | Pending_roll _ -> "Pending_roll"
     | Completed _ -> "Completed"
   in
+  let move_options =
+    match game.state with
+    | Game.Pending_move { options; _ } -> options
+    | _ -> []
+  in
   let game_info =
     Fmt.str
       {|
@@ -125,6 +130,7 @@ Perspective: %a
 Current direction: %a
 Selected point: %a
 Bar: %a
+Move Options: %a
 |}
       game_state
       Dice.pp
@@ -133,10 +139,12 @@ Bar: %a
       perspective
       (Fmt.Dump.option Direction.pp)
       (Game.curr_direction game)
-      (Fmt.Dump.option Fmt.int)
-      src_select
+      (Fmt.Dump.pair (Fmt.Dump.option Fmt.int) (Fmt.Dump.option Fmt.int))
+      (src_select, dest_select)
       Bar.pp
       (Board.bar board)
+      (Fmt.Dump.list (Fmt.Dump.pair Fmt.int Fmt.int))
+      move_options
   in
   [%string
     {|
