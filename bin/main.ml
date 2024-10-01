@@ -64,5 +64,20 @@ let view model =
   | Settings -> failwith "Settiings not yet implemented"
 ;;
 
+let setup_file_logging ?(level = Logs.Info) filename =
+  let out_channel =
+    Stdlib.open_out_gen [ Open_creat; Open_append; Open_text ] 0o666 filename
+  in
+  let file_fmt = Stdlib.Format.formatter_of_out_channel out_channel in
+  let reporter = Logs.format_reporter ~dst:file_fmt () in
+  Logs.set_reporter reporter;
+  Logs.set_level (Some level)
+;;
+
 let app = Minttea.app ~init ~update ~view ()
-let () = Minttea.start app ~initial_model
+
+let () =
+  setup_file_logging "hackgammon.log" ~level:Logs.Debug;
+  Logs.info (fun m -> m "Welcome to Hackgammon");
+  Minttea.start app ~initial_model
+;;
