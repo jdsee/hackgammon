@@ -125,7 +125,9 @@ let render_menu game_state =
       ^ bold "p"
       ^ grey " prev    |    "
       ^ bold "<space>"
-      ^ grey " select"
+      ^ grey " select    |    "
+      ^ bold "<esc>"
+      ^ grey " cancel"
     | _ -> "no menu yet"
   in
   [ menu ] |> Layout.(tty_width () |> center_h) |> List.hd_exn

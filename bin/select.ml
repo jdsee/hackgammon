@@ -1,13 +1,18 @@
 open Base
 open Backgammon
 open Hkgm_std
-open Let_syntax.Option
+open Option.Monad_infix
 
+type src_select = (int * Dice.t) Cyclic_list.t
+
+(* TODO:
+   Consider reducing the Select type down to single structure with src and dice options.
+   It''s probably simpler since we have to keep these options around for cancellation. *)
 type t =
   | Empty
-  | Src of (int * Dice.t) Cyclic_list.t
+  | Src of src_select
   | Dest of
-      { src : int;
+      { src_opts : src_select;
         dice : Dice.Single.t Cyclic_list.t
       }
 
@@ -17,30 +22,40 @@ let make move_options =
   in
   match options_by_src with
   | [] -> Empty
-  | [ (src, dests) ] -> Dest { src; dice = Cyclic_list.of_list dests }
-  | move_options -> Src (Cyclic_list.of_list move_options)
+  | [ (src, dice) ] ->
+    let src_opts = Cyclic_list.of_list [ src, dice ] in
+    Dest { src_opts; dice = Cyclic_list.of_list dice }
+  | move_options ->
+    let src_select = Cyclic_list.of_list move_options in
+    Src src_select
 ;;
 
 let next = function
   | Empty -> assert false
   | Src opts -> Src (Cyclic_list.next opts)
-  | Dest { src; dice } -> Dest { src; dice = Cyclic_list.next dice }
+  | Dest { src_opts; dice } -> Dest { src_opts; dice = Cyclic_list.next dice }
 ;;
 
 let prev = function
   | Empty -> assert false
   | Src opts -> Src (Cyclic_list.prev opts)
-  | Dest { src; dice } -> Dest { src; dice = Cyclic_list.prev dice }
+  | Dest { src_opts; dice } -> Dest { src_opts; dice = Cyclic_list.prev dice }
 ;;
 
 let curr_pos = function
-  | Empty -> None
-  | Src opts -> opts |> Cyclic_list.value |> Option.map ~f:(fun (src, _) -> src)
-  | Dest { src; dice } ->
-    let+ roll = Cyclic_list.value dice in
-    (match src with
-     | 0 -> Bar.re_entry_pos_of roll
-     | _ -> src - roll)
+  | Empty -> None, None
+  | Src opts ->
+    let src = opts |> Cyclic_list.value >>| fun (src, _) -> src in
+    src, None
+  | Dest { src_opts; dice } ->
+    let src, _ = src_opts |> Cyclic_list.value |> Option.value_exn in
+    let to_dest roll =
+      match src with
+      | 0 -> Bar.re_entry_pos_of roll
+      | _ -> src - roll
+    in
+    let dest = Cyclic_list.value dice >>| to_dest in
+    None, dest
 ;;
 
 let confirm = function
@@ -51,9 +66,16 @@ let confirm = function
      | [ roll ] -> `Choice (src, roll)
      | _ ->
        let dice = Cyclic_list.of_list dice in
-       let selection = Dest { src; dice } in
+       let selection = Dest { src_opts; dice } in
        `Sub_select selection)
-  | Dest { src; dice } ->
+  | Dest { src_opts; dice } ->
+    let src, _ = Cyclic_list.value src_opts |> Option.value_exn in
     let roll = dice |> Cyclic_list.value |> Option.value_exn in
     `Choice (src, roll)
+;;
+
+let cancel = function
+  | Empty -> Empty
+  | Src _ as src -> src
+  | Dest { src_opts; _ } -> Src src_opts
 ;;

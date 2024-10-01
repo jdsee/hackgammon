@@ -70,6 +70,9 @@ let handle_pending_move event model =
   | Event.KeyDown (Key "j") ->
     let selection = Select.prev model.selection in
     { model with selection }, Command.Noop
+  | Event.KeyDown Escape ->
+    let selection = Select.cancel model.selection in
+    { model with selection }, Command.Noop
   | Event.KeyDown Enter ->
     let model = confirm_selection model in
     model, Command.Noop
@@ -91,12 +94,7 @@ let update event model =
 let view { game; perspective; selection; _ } =
   let open Hkgm_tty in
   let board = game.board in
-  let src_select, dest_select =
-    match selection with
-    | Empty -> None, None
-    | Src _ as src -> Select.curr_pos src, None
-    | Dest { src; _ } as dest -> Some src, Select.curr_pos dest
-  in
+  let src_select, dest_select = Select.curr_pos selection in
   let board_view =
     View.render_board board perspective ?src_select ?dest_select
   in
