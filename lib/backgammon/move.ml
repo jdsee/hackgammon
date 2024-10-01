@@ -1,3 +1,5 @@
+open Base
+
 module Action = struct
   type t =
     | Stack
@@ -6,7 +8,7 @@ module Action = struct
     | Slot
     | Bear_off
     | Re_enter of t
-  [@@deriving show]
+  [@@deriving show, equal]
 end
 
 type t =
@@ -15,4 +17,4 @@ type t =
     action : Action.t;
     direction : Direction.t
   }
-[@@deriving show]
+[@@deriving show, equal]
