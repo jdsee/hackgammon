@@ -128,7 +128,7 @@ let view { game; perspective; selection; _ } =
   in
   let move_options =
     match game.state with
-    | Game.Pending_move { move_options; _ } -> move_options
+    | Pending_move { move_options; _ } -> move_options
     | _ -> []
   in
   let game_info =

@@ -119,7 +119,7 @@ let render_board ?src_select ?dest_select board dir =
 let render_menu game_state =
   let menu =
     match game_state with
-    | Game.Pending_move _ ->
+    | Game.State.Pending_move _ ->
       bold "n"
       ^ grey " next    |    "
       ^ bold "p"

@@ -4,7 +4,7 @@ open Hkgm_std
 type pos = int [@@deriving show, equal]
 type src = pos [@@deriving show, equal]
 type dest = pos [@@deriving show, equal]
-type move_option = (src * Dice.Single.t) [@@deriving show, equal]
+type move_option = src * Dice.Single.t [@@deriving show, equal]
 
 type t =
   { points : Point.t array;
@@ -170,6 +170,17 @@ let move board ~src ~roll ~dir =
     in
     let bar = Bar.update board.bar action ~dir in
     let move = Move.make (src, prev_src) (dest, prev_dest) roll action ~dir in
+    Logs.debug (fun m ->
+      m
+        "Commiting:@.src -> %a %a@.dest -> %a %a"
+        (Fmt.option Fmt.int)
+        src
+        (Fmt.option Point.pp)
+        new_src
+        (Fmt.option Fmt.int)
+        dest
+        (Fmt.option Point.pp)
+        new_dest);
     commit (src, new_src);
     commit (dest, new_dest);
     move, { board with bar })

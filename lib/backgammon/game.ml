@@ -7,37 +7,37 @@ type win =
   | Backgammon
 [@@deriving show]
 
-type pending_move =
-  { direction : Direction.t;
-    move_options : Board.move_option list;
-    dice : Dice.t
-  }
-[@@deriving show]
+module State = struct
+  type opening =
+    | Await_first
+    | Await_second of Dice.Single.t
+  [@@deriving show]
 
-(* TODO: Decide if this is needed *)
-type opening_roll =
-  { cw : Dice.single option;
-    ccw : Dice.single option
-  }
+  type t =
+    | Opening of opening
+    | Pending_roll of Direction.t
+    | Pending_move of
+        { direction : Direction.t;
+          move_options : Board.move_option list;
+          dice : Dice.t
+        }
+    | Completed of
+        { win : win;
+          winner : Direction.t
+        }
+  [@@deriving show]
 
-type opening =
-  | Await_first
-  | Await_second of Dice.Single.t
-[@@deriving show]
+  let await_move board dice ~dir =
+    let move_options = Board.legal_moves board dice ~dir in
+    Pending_move { direction = dir; move_options; dice }
+  ;;
 
-type state =
-  | Opening of opening
-  | Pending_roll of Direction.t
-  | Pending_move of pending_move
-  | Completed of
-      { win : win;
-        winner : Direction.t
-      }
-[@@deriving show]
+  let switch_turn ~dir = Pending_roll (Direction.reverse dir)
+end
 
 type t =
   { board : Board.t;
-    state : state;
+    state : State.t;
     move_log : Move.t list
   }
 
@@ -65,7 +65,6 @@ let curr_move_options game =
 ;;
 
 let make_pending_move game dice ~dir =
-  (* TODO: Consider constructing Cyclic_list right away *)
   let move_options = Board.legal_moves game.board dice ~dir in
   { game with state = Pending_move { direction = dir; move_options; dice } }
 ;;
@@ -86,10 +85,12 @@ let roll game player =
         else Direction.reverse player
       in
       let dice = [ oppenents_roll; players_roll ] in
-      make_pending_move game dice ~dir:starting_player)
-  | Pending_roll direction ->
+      let state = State.await_move game.board dice ~dir:starting_player in
+      { game with state })
+  | Pending_roll dir ->
     let dice = Dice.roll () in
-    make_pending_move game dice ~dir:direction
+    let state = State.await_move game.board dice ~dir in
+    { game with state }
   | Pending_move _ ->
     failwith "Rolling twice is illegal: every valid roll must be played"
   | Completed _ -> failwith "Can't roll in completed game"
@@ -105,10 +106,8 @@ let move game ~src ~roll =
     let dice = Dice.update dice roll in
     let state =
       match dice with
-      | [] -> Pending_roll (Direction.reverse dir)
-      | unplayed ->
-        let move_options = Board.legal_moves board unplayed ~dir in
-        Pending_move { direction = dir; dice = unplayed; move_options }
+      | [] -> State.switch_turn ~dir
+      | unplayed -> State.await_move board unplayed ~dir
     in
     move.action, { board; state; move_log = move :: game.move_log }
   | _ -> failwith "Moves are only allowed after rolling the dice"
@@ -116,22 +115,21 @@ let move game ~src ~roll =
 
 let undo game =
   let open Let_syntax.Or_error in
-  let* { dice; direction; _ } =
+  let* dice, dir =
     match game.state with
-    | Pending_move pending_move -> Ok pending_move
+    | Pending_move { dice; direction; _ } -> Ok (dice, direction)
     | state ->
       Or_error.error_string
         (Fmt.str
            "Undo not allowed: expected state 'Pending_move' but encountered: %a."
-           pp_state
+           State.pp
            state)
   in
   match game.move_log with
-  | move :: move_log when Direction.(direction == move.direction) ->
+  | move :: move_log when Direction.(dir == move.direction) ->
     let board = Board.undo_move game.board move in
     let dice = move.roll :: dice in
-    let move_options = Board.legal_moves board dice ~dir:direction in
-    let state = Pending_move { dice; direction; move_options } in
+    let state = State.await_move game.board dice ~dir in
     Ok { board; state; move_log }
   | _ :: _ ->
     Or_error.error_string "Undo not allowed: the turn has already changed."
