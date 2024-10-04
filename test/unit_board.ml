@@ -52,6 +52,7 @@ let test_undo_moves_on_initial_board () =
    Test Scenarios:
    - Turns are switched, when not all or no dices can by played
    - Undo is only possible for plays of current turn
+   - Simple Bear-off is possible
 *)
 
 let tests =

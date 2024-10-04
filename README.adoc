@@ -24,13 +24,19 @@ Stay tuned for updates as development progresses!
 - [ ] Render bar
 - [ ] Render side-bars
 - [ ] Render dice
-- [ ] Render menus (consider moving keybinds to a functor for that)
+- [ ] Dynamic menu rendering (consider moving keybinds to a functor for that)
+- [ ] Render notification box to make UI more intuitiv
 - [ ] Highlight selected checker on dest selection
+- [ ] Highlight all moved checkers in single turn
 - [ ] Figure out how to deploy the game via SSH
 - [ ] Add main screen with username input
 - [ ] Add match mode
 - [ ] Add cube logic
 - [ ] Make keybinds and theme configurable
+- [ ] Use consistent error handling
+- [ ] Add interfaces to all lib-modules and document them
+- [ ] Move minttea code to separate lib
+- [x] Render menus (consider moving keybinds to a functor for that)
 
 == Known Bugs
 
