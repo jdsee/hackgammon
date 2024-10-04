@@ -21,13 +21,16 @@ Stay tuned for updates as development progresses!
 
 == Open Tasks
 
+- [ ] Complete game
 - [ ] Render bar
 - [ ] Render side-bars
 - [ ] Render dice
 - [ ] Dynamic menu rendering (consider moving keybinds to a functor for that)
 - [ ] Render notification box to make UI more intuitiv
+- [ ] Compact view for 6+ checkers on single point
 - [ ] Highlight selected checker on dest selection
 - [ ] Highlight all moved checkers in single turn
+- [ ] Allow multi-moves with single checker
 - [ ] Figure out how to deploy the game via SSH
 - [ ] Add main screen with username input
 - [ ] Add match mode
@@ -40,5 +43,8 @@ Stay tuned for updates as development progresses!
 
 == Known Bugs
 
-- [ ] Bearing-off fails
+- [ ] Missing dest-selection when Bearing-off (because bearing of is `None` in that situation)
+- [ ] Confusing dest selection when there's only one move (might be better if the selected checker is highlighted)
+- [ ] Bearing-off with overflow not handled
+- [ ] Missing rule impl: When only a subset of the rolled dice was played, the player has to make the move with the higher roll (verify rule before implementing)
 - [x] Re_enter dance fails with assertion error in select.ml
