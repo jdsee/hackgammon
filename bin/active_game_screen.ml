@@ -12,7 +12,7 @@ let initial_model =
 ;;
 
 let toggle_perspective model =
-  { model with perspective = Direction.reverse model.perspective }
+  { model with perspective = Direction.rev model.perspective }
 ;;
 
 let handle_opening event ({ game; perspective; _ } as model) =
@@ -22,7 +22,7 @@ let handle_opening event ({ game; perspective; _ } as model) =
     let game = Game.roll game ~dir:perspective in
     (match game.state with
      | Opening _ ->
-       let perspective = Direction.reverse perspective in
+       let perspective = Direction.rev perspective in
        { model with game; perspective }, Command.Noop
      | Pending_roll direction ->
        let selection = Select.Empty in
@@ -52,17 +52,17 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
   | _ -> model, Command.Noop
 ;;
 
-let confirm_selection ({ game; selection; perspective; _ } as model) =
+let confirm_selection ({ game; selection; _ } as model) =
   match Select.confirm selection with
   | `Choice (src, roll) ->
-    let _action, game = Game.move game ~src ~roll |> Or_error.ok_exn in
+    let action, game = Game.move game ~src ~roll |> Or_error.ok_exn in
+    Logs.debug (fun m -> m "Completed move: %a" Move.Action.pp action);
     (match game.state with
      | Pending_move { move_options; _ } ->
        let selection = Select.make move_options in
        { model with game; selection }
      | Pending_turn_completion _ -> { model with game; selection = Empty }
-     | Pending_roll _ ->
-       { game; selection = Empty; perspective = Direction.reverse perspective }
+     | Pending_roll _ -> { model with game; selection = Empty }
      | _ -> failwith "Illegal state: selection confirmation failed")
   | `Sub_select selection -> { model with selection }
 ;;
@@ -106,9 +106,10 @@ let handle_pending_confirmation event model =
   let open Minttea in
   match event with
   | Event.KeyDown Enter ->
-    Logs.debug (fun m -> m "Attempting turn completion");
+    Logs.debug (fun m -> m "Completing turn");
     let game = Game.complete_turn model.game in
-    { model with game }, Command.Noop
+    let perspective = Direction.rev model.perspective in
+    { model with game; perspective }, Command.Noop
   | Event.KeyDown (Key "u") ->
     let model = undo_last_move model in
     model, Command.Noop

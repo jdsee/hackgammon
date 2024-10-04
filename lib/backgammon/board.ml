@@ -172,7 +172,7 @@ let move board ~src ~roll ~dir =
     let move = Move.make (src, prev_src) (dest, prev_dest) roll action ~dir in
     Logs.debug (fun m ->
       m
-        "Commiting:@.src -> %a %a@.dest -> %a %a"
+        "Commiting: [src - %a %a] [dest - %a %a]"
         (Fmt.option Fmt.int)
         src
         (Fmt.option Point.pp)

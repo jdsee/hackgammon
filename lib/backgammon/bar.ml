@@ -32,7 +32,7 @@ let re_entry_moves get_point dice ~dir =
 ;;
 
 let hit bar ~dir =
-  match Direction.reverse dir with
+  match Direction.rev dir with
   | CW -> { bar with cw = bar.cw + 1 }
   | CCW -> { bar with ccw = bar.ccw + 1 }
 ;;

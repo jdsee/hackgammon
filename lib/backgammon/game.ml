@@ -37,7 +37,7 @@ module State = struct
     | _ -> Pending_move { direction = dir; move_options; dice }
   ;;
 
-  let switch_turn ~dir = Pending_roll (Direction.reverse dir)
+  let switch_turn ~dir = Pending_roll (Direction.rev dir)
 end
 
 type t =
@@ -95,7 +95,7 @@ let roll game ~dir =
     then { game with state = Opening Await_first }
     else (
       let starting_player =
-        if players_roll > oppenents_roll then dir else Direction.reverse dir
+        if players_roll > oppenents_roll then dir else Direction.rev dir
       in
       let dice = [ oppenents_roll; players_roll ] in
       let state = State.await_move game.board dice ~dir:starting_player in
