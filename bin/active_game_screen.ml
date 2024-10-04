@@ -19,7 +19,7 @@ let handle_opening event ({ game; perspective; _ } as model) =
   let open Minttea in
   match event with
   | Event.KeyDown (Key "r") ->
-    let game = Game.roll game perspective in
+    let game = Game.roll game ~dir:perspective in
     (match game.state with
      | Opening _ ->
        let perspective = Direction.reverse perspective in
@@ -38,12 +38,17 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
   let open Minttea in
   match event with
   | Event.KeyDown (Key "r") ->
-    let game = Game.roll game perspective in
+    let game = Game.roll game ~dir:perspective in
     (match game.state with
      | Pending_move { direction; move_options; _ } ->
        let selection = Select.make move_options in
        { game; selection; perspective = direction }, Command.Noop
-     | _ -> failwith "Illegal state change: Pending_roll -> Opening|Completed")
+     | Pending_turn_completion direction ->
+       { game; selection = Empty; perspective = direction }, Command.Noop
+     | Pending_roll _ ->
+       failwith "Illegal state change: Pending_roll -> Pending_roll"
+     | Opening _ -> failwith "Illegal state change: Pending_roll -> Opening"
+     | Completed _ -> failwith "Illegal state change: Pending_roll -> Completed")
   | _ -> model, Command.Noop
 ;;
 

@@ -40,5 +40,5 @@ Stay tuned for updates as development progresses!
 
 == Known Bugs
 
-- [ ] Re_enter dance fails with assertion error in select.ml
 - [ ] Bearing-off fails
+- [x] Re_enter dance fails with assertion error in select.ml

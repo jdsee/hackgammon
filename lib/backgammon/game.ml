@@ -5,13 +5,13 @@ type win =
   | Single
   | Gammon
   | Backgammon
-[@@deriving show]
+[@@deriving show, equal]
 
 module State = struct
   type opening =
     | Await_first
     | Await_second of Dice.Single.t
-  [@@deriving show]
+  [@@deriving show, equal]
 
   type t =
     | Opening of opening
@@ -26,14 +26,17 @@ module State = struct
         { win : win;
           winner : Direction.t
         }
-  [@@deriving show]
+  [@@deriving show, equal]
+
+  let await_confirmation ~dir = Pending_turn_completion dir
 
   let await_move board dice ~dir =
     let move_options = Board.legal_moves board dice ~dir in
-    Pending_move { direction = dir; move_options; dice }
+    match move_options with
+    | [] -> await_confirmation ~dir
+    | _ -> Pending_move { direction = dir; move_options; dice }
   ;;
 
-  let await_confirmation ~dir = Pending_turn_completion dir
   let switch_turn ~dir = Pending_roll (Direction.reverse dir)
 end
 
@@ -42,6 +45,7 @@ type t =
     state : State.t;
     move_log : Move.t list
   }
+[@@deriving show, equal]
 
 let init () =
   { board = Board.init (); state = Opening Await_first; move_log = [] }
@@ -56,8 +60,10 @@ let curr_dice game =
 
 let curr_direction game =
   match game.state with
-  | Pending_roll direction | Pending_move { direction; _ } -> Some direction
-  | _ -> None
+  | Pending_roll direction
+  | Pending_turn_completion direction
+  | Pending_move { direction; _ } -> Some direction
+  | Opening _ | Completed _ -> None
 ;;
 
 let curr_move_options game =
@@ -78,7 +84,7 @@ let complete_turn game =
   | Completed _ -> failwith "Turn completion not allowed: game is over."
 ;;
 
-let roll game player =
+let roll game ~dir =
   match game.state with
   | Opening Await_first ->
     let roll = Dice.roll_single () in
@@ -89,9 +95,7 @@ let roll game player =
     then { game with state = Opening Await_first }
     else (
       let starting_player =
-        if players_roll > oppenents_roll
-        then player
-        else Direction.reverse player
+        if players_roll > oppenents_roll then dir else Direction.reverse dir
       in
       let dice = [ oppenents_roll; players_roll ] in
       let state = State.await_move game.board dice ~dir:starting_player in
