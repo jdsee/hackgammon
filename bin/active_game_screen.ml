@@ -30,7 +30,7 @@ let handle_opening event ({ game; perspective; _ } as model) =
      | Pending_move { direction; move_options; _ } ->
        let selection = Select.make move_options in
        { game; selection; perspective = direction }, Command.Noop
-     | _ -> failwith "Illegal state change: Opening -> Completed")
+     | _ -> failwith "Unexpeted game state after opening")
   | _ -> model, Command.Noop
 ;;
 
@@ -48,7 +48,6 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
 ;;
 
 let confirm_selection ({ game; selection; perspective; _ } as model) =
-  (* TODO: Allow user to cancel selection and confirm before turn changes *)
   match Select.confirm selection with
   | `Choice (src, roll) ->
     let _action, game = Game.move game ~src ~roll |> Or_error.ok_exn in
@@ -56,9 +55,25 @@ let confirm_selection ({ game; selection; perspective; _ } as model) =
      | Pending_move { move_options; _ } ->
        let selection = Select.make move_options in
        { model with game; selection }
-     | _ ->
-       { game; selection = Empty; perspective = Direction.reverse perspective })
+     | Pending_turn_completion _ -> { model with game; selection = Empty }
+     | Pending_roll _ ->
+       { game; selection = Empty; perspective = Direction.reverse perspective }
+     | _ -> failwith "Illegal state: selection confirmation failed")
   | `Sub_select selection -> { model with selection }
+;;
+
+let undo_last_move model =
+  let game =
+    match Game.undo model.game with
+    | Ok game -> game
+    | Error err ->
+      Logs.warn (fun m ->
+        err |> Error.to_string_mach |> m "Undo attempt failed: %s");
+      model.game
+  in
+  let move_options = Game.curr_move_options game in
+  let selection = Select.make move_options in
+  { model with game; selection }
 ;;
 
 let handle_pending_move event model =
@@ -71,22 +86,26 @@ let handle_pending_move event model =
     let selection = Select.prev model.selection in
     { model with selection }, Command.Noop
   | Event.KeyDown (Key "u") ->
-    let game =
-      match Game.undo model.game with
-      | Ok game -> game
-      | Error err ->
-        Logs.warn (fun m ->
-          err |> Error.to_string_mach |> m "Undo attempt failed: %s");
-        model.game
-    in
-    let move_options = Game.curr_move_options game in
-    let selection = Select.make move_options in
-    { model with game; selection }, Command.Noop
+    let model = undo_last_move model in
+    model, Command.Noop
   | Event.KeyDown Escape ->
     let selection = Select.cancel model.selection in
     { model with selection }, Command.Noop
   | Event.KeyDown Enter ->
     let model = confirm_selection model in
+    model, Command.Noop
+  | _ -> model, Command.Noop
+;;
+
+let handle_pending_confirmation event model =
+  let open Minttea in
+  match event with
+  | Event.KeyDown Enter ->
+    Logs.debug (fun m -> m "Attempting turn completion");
+    let game = Game.complete_turn model.game in
+    { model with game }, Command.Noop
+  | Event.KeyDown (Key "u") ->
+    let model = undo_last_move model in
     model, Command.Noop
   | _ -> model, Command.Noop
 ;;
@@ -100,6 +119,7 @@ let update event model =
      | Opening _ -> handle_opening event model
      | Pending_roll _ -> handle_pending_roll event model
      | Pending_move _ -> handle_pending_move event model
+     | Pending_turn_completion _ -> handle_pending_confirmation event model
      | Completed _ -> failwith "TODO: handle completed game")
 ;;
 
@@ -124,6 +144,7 @@ let view { game; perspective; selection; _ } =
     | Opening _ -> "Opening"
     | Pending_move _ -> "Pending_move"
     | Pending_roll _ -> "Pending_roll"
+    | Pending_turn_completion _ -> "Pending_turn_completion"
     | Completed _ -> "Completed"
   in
   let move_options =

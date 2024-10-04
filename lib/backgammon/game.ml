@@ -16,6 +16,7 @@ module State = struct
   type t =
     | Opening of opening
     | Pending_roll of Direction.t
+    | Pending_turn_completion of Direction.t
     | Pending_move of
         { direction : Direction.t;
           move_options : Board.move_option list;
@@ -32,6 +33,7 @@ module State = struct
     Pending_move { direction = dir; move_options; dice }
   ;;
 
+  let await_confirmation ~dir = Pending_turn_completion dir
   let switch_turn ~dir = Pending_roll (Direction.reverse dir)
 end
 
@@ -64,9 +66,16 @@ let curr_move_options game =
   | _ -> []
 ;;
 
-let make_pending_move game dice ~dir =
-  let move_options = Board.legal_moves game.board dice ~dir in
-  { game with state = Pending_move { direction = dir; move_options; dice } }
+let complete_turn game =
+  match game.state with
+  | Pending_turn_completion dir -> { game with state = State.switch_turn ~dir }
+  | Pending_move _ ->
+    failwith "Turn completion not allowed: all dice must be played."
+  | Pending_roll _ ->
+    failwith "Turn completion not allowed: dice weren't rolled yet."
+  | Opening _ ->
+    failwith "Turn completion not allowed: opening wasn't played yet."
+  | Completed _ -> failwith "Turn completion not allowed: game is over."
 ;;
 
 let roll game player =
@@ -91,7 +100,7 @@ let roll game player =
     let dice = Dice.roll () in
     let state = State.await_move game.board dice ~dir in
     { game with state }
-  | Pending_move _ ->
+  | Pending_move _ | Pending_turn_completion _ ->
     failwith "Rolling twice is illegal: every valid roll must be played"
   | Completed _ -> failwith "Can't roll in completed game"
 ;;
@@ -106,7 +115,7 @@ let move game ~src ~roll =
     let dice = Dice.update dice roll in
     let state =
       match dice with
-      | [] -> State.switch_turn ~dir
+      | [] -> State.await_confirmation ~dir
       | unplayed -> State.await_move board unplayed ~dir
     in
     move.action, { board; state; move_log = move :: game.move_log }
@@ -118,6 +127,7 @@ let undo game =
   let* dice, dir =
     match game.state with
     | Pending_move { dice; direction; _ } -> Ok (dice, direction)
+    | Pending_turn_completion direction -> Ok ([], direction)
     | state ->
       Or_error.error_string
         (Fmt.str
