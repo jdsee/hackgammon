@@ -3,7 +3,8 @@
 Hackgammon is the hacker's way of playing one of the oldest games in human history - right @ ~ in your terminal.
 
 == Project Status
-*Note*: This project is in very early development and may take some time to become fully functional. It is meant as a learning playground for me to explore [OCaml](https://ocaml.org/) while building something fun.
+
+*Note*: This project is in very early development and may take some time to become fully functional. It is meant as a learning playground for me to explore [OCaml](https://ocaml.org/) while building something [`fun`](https://ocaml.org/docs/values-and-functions#anonymous-functions).
 
 == Goals
 
@@ -17,3 +18,21 @@ Hackgammon is the hacker's way of playing one of the oldest games in human histo
 - Handle sessions, so that users can re-join a game in case they lost the connection.
 
 Stay tuned for updates as development progresses!
+
+== Open Tasks
+
+- [ ] Render bar
+- [ ] Render side-bars
+- [ ] Render dice
+- [ ] Render menus (consider moving keybinds to a functor for that)
+- [ ] Highlight selected checker on dest selection
+- [ ] Figure out how to deploy the game via SSH
+- [ ] Add main screen with username input
+- [ ] Add match mode
+- [ ] Add cube logic
+- [ ] Make keybinds and theme configurable
+
+== Known Bugs
+
+- [ ] Re_enter dance fails with assertion error in select.ml
+- [ ] Bearing-off fails
