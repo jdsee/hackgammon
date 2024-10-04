@@ -31,13 +31,13 @@ let make move_options =
 ;;
 
 let next = function
-  | Empty -> assert false
+  | Empty -> Empty
   | Src opts -> Src (Cyclic_list.next opts)
   | Dest { src_opts; dice } -> Dest { src_opts; dice = Cyclic_list.next dice }
 ;;
 
 let prev = function
-  | Empty -> assert false
+  | Empty -> Empty
   | Src opts -> Src (Cyclic_list.prev opts)
   | Dest { src_opts; dice } -> Dest { src_opts; dice = Cyclic_list.prev dice }
 ;;
