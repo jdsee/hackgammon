@@ -117,20 +117,26 @@ let render_board ?src_select ?dest_select board dir =
 ;;
 
 let render_menu game_state =
+  let sep = "    |    " in
+  let cat_item (curr_sep, acc) (key, desc) =
+    let acc' = acc ^ curr_sep ^ bold key ^ " " ^ grey desc in
+    sep, acc'
+  in
+  let make_menu items = items |> List.fold ~init:("", "") ~f:cat_item |> snd in
   let menu =
     match game_state with
     | Game.State.Pending_move _ ->
-      bold "n"
-      ^ grey " next    |    "
-      ^ bold "p"
-      ^ grey " prev    |    "
-      ^ bold "<space>"
-      ^ grey " select    |    "
-      ^ bold "<esc>"
-      ^ grey " cancel    |    "
-      ^ bold "u"
-      ^ grey " undo"
-    | _ -> "no menu yet"
+      make_menu
+        [ "n", "next";
+          "p", "prev";
+          "<enter>", "select";
+          "<esc>", "cancel";
+          "u", "undo"
+        ]
+    | Pending_turn_completion _ ->
+      make_menu [ "u", "undo"; "<enter>", "complete turn" ]
+    | Pending_roll _ | Opening _ -> make_menu [ "r", "roll" ]
+    | Completed _ -> bold "no menu yet"
   in
   [ menu ] |> Layout.(tty_width () |> center_h) |> List.hd_exn
 ;;
