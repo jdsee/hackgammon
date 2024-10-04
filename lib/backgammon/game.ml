@@ -7,11 +7,9 @@ type win =
   | Backgammon
 [@@deriving show]
 
-type move_options = int * int list [@@deriving show]
-
 type pending_move =
   { direction : Direction.t;
-    options : (int * int) list; (* TODO: Maybe Move_options is a better name *)
+    move_options : Board.move_option list;
     dice : Dice.t
   }
 [@@deriving show]
@@ -60,10 +58,16 @@ let curr_direction game =
   | _ -> None
 ;;
 
+let curr_move_options game =
+  match game.state with
+  | Pending_move { move_options; _ } -> move_options
+  | _ -> []
+;;
+
 let make_pending_move game dice ~dir =
   (* TODO: Consider constructing Cyclic_list right away *)
-  let options = Board.legal_moves game.board dice ~dir in
-  { game with state = Pending_move { direction = dir; options; dice } }
+  let move_options = Board.legal_moves game.board dice ~dir in
+  { game with state = Pending_move { direction = dir; move_options; dice } }
 ;;
 
 let roll game player =
@@ -87,7 +91,7 @@ let roll game player =
     let dice = Dice.roll () in
     make_pending_move game dice ~dir:direction
   | Pending_move _ ->
-    failwith "Rolling twice is illegal: last roll must be played"
+    failwith "Rolling twice is illegal: every valid roll must be played"
   | Completed _ -> failwith "Can't roll in completed game"
 ;;
 
@@ -103,9 +107,33 @@ let move game ~src ~roll =
       match dice with
       | [] -> Pending_roll (Direction.reverse dir)
       | unplayed ->
-        let options = Board.legal_moves board unplayed ~dir in
-        Pending_move { direction = dir; dice = unplayed; options }
+        let move_options = Board.legal_moves board unplayed ~dir in
+        Pending_move { direction = dir; dice = unplayed; move_options }
     in
     move.action, { board; state; move_log = move :: game.move_log }
   | _ -> failwith "Moves are only allowed after rolling the dice"
+;;
+
+let undo game =
+  let open Let_syntax.Or_error in
+  let* { dice; direction; _ } =
+    match game.state with
+    | Pending_move pending_move -> Ok pending_move
+    | state ->
+      Or_error.error_string
+        (Fmt.str
+           "Undo not allowed: expected state 'Pending_move' but encountered: %a."
+           pp_state
+           state)
+  in
+  match game.move_log with
+  | move :: move_log when Direction.(direction == move.direction) ->
+    let board = Board.undo_move game.board move in
+    let dice = move.roll :: dice in
+    let move_options = Board.legal_moves board dice ~dir:direction in
+    let state = Pending_move { dice; direction; move_options } in
+    Ok { board; state; move_log }
+  | _ :: _ ->
+    Or_error.error_string "Undo not allowed: the turn has already changed."
+  | _ -> Or_error.error_string "Undo not allowed: no moves have been made yet."
 ;;

@@ -1,34 +1,58 @@
 open Base
 open Backgammon
 
-let point = Alcotest.testable Point.pp Point.equal
-let move = Alcotest.testable Move.pp Move.equal
-let move_action = Alcotest.testable Move.Action.pp Move.Action.equal
+let board_testable = Alcotest.testable Board.pp Board.equal
+let point_testable = Alcotest.testable Point.pp Point.equal
+let move_testable = Alcotest.testable Move.pp Move.equal
+let move_action_testable = Alcotest.testable Move.Action.pp Move.Action.equal
 
 let test_board_point_open_on_init pos ~dir () =
   let init_board = Board.init () in
   Alcotest.check
-    point
+    point_testable
     (Fmt.str "Should return open point #%d on initial board" pos)
     Point.Open
     (Board.get init_board pos ~dir |> Or_error.ok_exn)
 ;;
 
 let test_blot_in_ace_point_can_be_hit () =
-  let active_player = Direction.CCW
-  and opponent = Direction.CW in
+  let active_dir, opponent_dir = Direction.CCW, Direction.CW in
   let _, board =
-    Board.init () |> Board.move ~src:24 ~roll:3 ~dir:opponent |> Or_error.ok_exn
+    Board.init ()
+    |> Board.move ~src:24 ~roll:3 ~dir:opponent_dir
+    |> Or_error.ok_exn
   in
   let last_move, _ =
-    Board.move board ~src:6 ~roll:5 ~dir:active_player |> Or_error.ok_exn
+    Board.move board ~src:6 ~roll:5 ~dir:active_dir |> Or_error.ok_exn
   in
   Alcotest.check
-    move_action
+    move_action_testable
     (Fmt.str "Should be able to hit opponents (CW) blot on point 1")
     Hit
     last_move.action
 ;;
+
+(* TODO: This could be a good candidate for a property-based test*)
+let test_undo_moves_on_initial_board () =
+  let active_dir = Direction.CCW in
+  let init_board = Board.init () in
+  (* TODO: Would it make more sense to keep the move_log on the board? *)
+  let move, board =
+    init_board |> Board.move ~src:24 ~roll:4 ~dir:active_dir |> Or_error.ok_exn
+  in
+  let resetted_board = Board.undo_move board move in
+  Alcotest.check
+    board_testable
+    (Fmt.str "Should return to exact previous board state when undoing a move")
+    init_board
+    resetted_board
+;;
+
+(* TODO:
+   Test Scenarios:
+   - Turns are switched, when not all or no dices can by played
+   - Undo is only possible for plays of current turn
+*)
 
 let tests =
   let open Alcotest in
@@ -44,6 +68,10 @@ let tests =
   @ [ test_case
         (Fmt.str "Hit opponents Blot in Ace-Point")
         `Quick
-        test_blot_in_ace_point_can_be_hit
+        test_blot_in_ace_point_can_be_hit;
+      test_case
+        (Fmt.str "Undo move on initial board")
+        `Quick
+        test_undo_moves_on_initial_board
     ]
 ;;

@@ -1,6 +1,11 @@
 open Base
 open Hkgm_std
 
+type pos = int [@@deriving show, equal]
+type src = pos [@@deriving show, equal]
+type dest = pos [@@deriving show, equal]
+type move_option = (src * Dice.Single.t) [@@deriving show, equal]
+
 type t =
   { points : Point.t array;
     bar : Bar.t
@@ -114,57 +119,77 @@ let legal_moves board dice ~dir =
   else board.points |> Array.to_list |> List.concat_mapi ~f:legal_moves_from
 ;;
 
+let move_src ~dir = function
+  | Point.Open -> failwith "Can't move from open point"
+  | (Blot owner | Closed { owner; _ }) when not Direction.(dir == owner) ->
+    failwith "Can't move checker from inactive player"
+  | Blot _ -> Point.Open
+  | Closed { owner; count } ->
+    if count > 2
+    then Point.Closed { owner; count = count - 1 }
+    else Point.Blot owner
+;;
+
+let move_dest ~dir = function
+  | Point.Closed { owner; _ } when not Direction.(dir == owner) ->
+    failwith "Can't move to opponents point"
+  | Closed { owner; count } ->
+    Move.Action.Stack, Point.Closed { owner; count = count + 1 }
+  | Blot owner when Direction.equal dir owner ->
+    Cover, Point.Closed { owner = dir; count = 2 }
+  | Blot _ -> Hit, Point.Blot dir
+  | Open -> Slot, Point.Blot dir
+;;
+
 let move board ~src ~roll ~dir =
-  let open Let_syntax.Or_error in
-  let move_src src =
-    let* src_point = get board src ~dir in
-    match src_point with
-    | Open -> Or_error.errorf "Can't move from open point"
-    | (Blot owner | Closed { owner; _ }) when not Direction.(dir == owner) ->
-      Or_error.errorf "Can't move checker from inactive player"
-    | Blot _ -> Ok Point.Open
-    | Closed { owner; count } ->
-      if count > 2
-      then Ok (Point.Closed { owner; count = count - 1 })
-      else Ok (Point.Blot owner)
+  let open Option.Monad_infix in
+  let commit = function
+    | Some pos, Some point -> set board.points pos point ~dir
+    | _ -> ()
   in
-  let move_dest dest =
-    let* dest_point = get board dest ~dir in
-    match dest_point with
-    | Closed { owner; _ } when not Direction.(dir == owner) ->
-      Or_error.errorf "Can't move to opponents point"
-    | Closed { owner; count } ->
-      Ok (Move.Action.Stack, Point.Closed { owner; count = count + 1 })
-    | Blot owner when Direction.equal dir owner ->
-      Ok (Cover, Point.Closed { owner = dir; count = 2 })
-    | Blot _ -> Ok (Hit, Point.Blot dir)
-    | Open -> Ok (Slot, Point.Blot dir)
-  in
-  let commit moves =
-    moves
-    |> List.filter_opt
-    |> List.iter ~f:(fun (pos, point) -> set board.points pos point ~dir)
-  in
-  let action, src_move, dest_move =
-    let bearing_off = can_bear_off board src roll ~dir in
-    let re_entering = src = 0 in
+  let get_point pos = get board pos ~dir |> Or_error.ok in
+  let bearing_off = can_bear_off board src roll ~dir in
+  let re_entering = src = 0 in
+  let src, dest =
     if bearing_off
-    then (
-      let new_src = move_src src |> Or_error.ok_exn in
-      Move.Action.Bear_off, Some (src, new_src), None)
+    then Some src, None
     else if re_entering
-    then (
-      let dest = Bar.re_entry_pos_of roll in
-      let action, new_dest = move_dest dest |> Or_error.ok_exn in
-      Re_enter action, None, Some (dest, new_dest))
-    else (
-      let dest = src - roll in
-      let new_src = move_src src |> Or_error.ok_exn in
-      let action, new_dest = move_dest dest |> Or_error.ok_exn in
-      action, Some (src, new_src), Some (dest, new_dest))
+    then None, Some (Bar.re_entry_pos_of roll)
+    else Some src, Some (src - roll)
   in
-  commit [ src_move; dest_move ];
-  let bar = Bar.update board.bar action ~dir in
-  let move : Move.t = { src; roll; action; direction = dir } in
-  Ok (move, { board with bar })
+  let prev_src = src >>= get_point in
+  let prev_dest = dest >>= get_point in
+  Or_error.try_with (fun () ->
+    let new_src = prev_src >>| move_src ~dir in
+    let action, new_dest =
+      match prev_dest >>| move_dest ~dir with
+      | None -> Move.Action.Bear_off, None
+      | Some (action, new_dest) when re_entering ->
+        Re_enter action, Some new_dest
+      | Some (action, new_dest) -> action, Some new_dest
+    in
+    let bar = Bar.update board.bar action ~dir in
+    let move = Move.make (src, prev_src) (dest, prev_dest) roll action ~dir in
+    commit (src, new_src);
+    commit (dest, new_dest);
+    move, { board with bar })
+;;
+
+let undo_move board Move.{ prev_src; prev_dest; direction = dir; _ } =
+  let reset = function
+    | Some (pos, point) -> set board.points pos point ~dir
+    | None -> ()
+  in
+  Logs.debug (fun m ->
+    m
+      "Attempting to undo move with src:(%a) dest:(%a) in dir:(%a)"
+      Move.pp_prev_point
+      prev_src
+      Move.pp_prev_point
+      prev_dest
+      Direction.pp
+      dir);
+  reset prev_src;
+  reset prev_dest;
+  board
 ;;

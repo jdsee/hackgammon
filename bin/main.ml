@@ -39,14 +39,10 @@ let init _model =
   Minttea.Command.Seq [ Enter_alt_screen; Hide_cursor ]
 ;;
 
-(* TODO: This is only for debugging *)
-let force_update model = { model with last_update = Unix.time () }
-
 let update event model =
   let open Minttea in
   match event with
   | Event.KeyDown (Key "q") -> model, Command.Quit
-  | Event.KeyDown (Key "u") -> force_update model, Command.Noop
   | Event.Custom (Tty_resize _) -> failwith "TODO: handle TTY resize"
   | _ ->
     (match model.curr_screen with
@@ -61,7 +57,7 @@ let view model =
   match model.curr_screen with
   | Active_game sub -> Active_game_screen.view sub
   | Main_menu -> failwith "Main Menu not yet implemented"
-  | Settings -> failwith "Settiings not yet implemented"
+  | Settings -> failwith "Settings not yet implemented"
 ;;
 
 let setup_file_logging ?(level = Logs.Info) filename =

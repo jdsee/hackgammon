@@ -27,8 +27,8 @@ let handle_opening event ({ game; perspective; _ } as model) =
      | Pending_roll direction ->
        let selection = Select.Empty in
        { game; selection; perspective = direction }, Command.Noop
-     | Pending_move { direction; options; _ } ->
-       let selection = Select.make options in
+     | Pending_move { direction; move_options; _ } ->
+       let selection = Select.make move_options in
        { game; selection; perspective = direction }, Command.Noop
      | _ -> failwith "Illegal state change: Opening -> Completed")
   | _ -> model, Command.Noop
@@ -40,8 +40,8 @@ let handle_pending_roll event ({ game; perspective; _ } as model) =
   | Event.KeyDown (Key "r") ->
     let game = Game.roll game perspective in
     (match game.state with
-     | Pending_move { direction; options; _ } ->
-       let selection = Select.make options in
+     | Pending_move { direction; move_options; _ } ->
+       let selection = Select.make move_options in
        { game; selection; perspective = direction }, Command.Noop
      | _ -> failwith "Illegal state change: Pending_roll -> Opening|Completed")
   | _ -> model, Command.Noop
@@ -53,8 +53,8 @@ let confirm_selection ({ game; selection; perspective; _ } as model) =
   | `Choice (src, roll) ->
     let _action, game = Game.move game ~src ~roll |> Or_error.ok_exn in
     (match game.state with
-     | Pending_move { options; _ } ->
-       let selection = Select.make options in
+     | Pending_move { move_options; _ } ->
+       let selection = Select.make move_options in
        { model with game; selection }
      | _ ->
        { game; selection = Empty; perspective = Direction.reverse perspective })
@@ -70,6 +70,18 @@ let handle_pending_move event model =
   | Event.KeyDown (Key "j") ->
     let selection = Select.prev model.selection in
     { model with selection }, Command.Noop
+  | Event.KeyDown (Key "u") ->
+    let game =
+      match Game.undo model.game with
+      | Ok game -> game
+      | Error err ->
+        Logs.warn (fun m ->
+          err |> Error.to_string_mach |> m "Undo attempt failed: %s");
+        model.game
+    in
+    let move_options = Game.curr_move_options game in
+    let selection = Select.make move_options in
+    { model with game; selection }, Command.Noop
   | Event.KeyDown Escape ->
     let selection = Select.cancel model.selection in
     { model with selection }, Command.Noop
@@ -116,7 +128,7 @@ let view { game; perspective; selection; _ } =
   in
   let move_options =
     match game.state with
-    | Game.Pending_move { options; _ } -> options
+    | Game.Pending_move { move_options; _ } -> move_options
     | _ -> []
   in
   let game_info =
