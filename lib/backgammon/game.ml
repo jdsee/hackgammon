@@ -143,7 +143,7 @@ let undo game =
   | move :: move_log when Direction.(dir == move.direction) ->
     let board = Board.undo_move game.board move in
     let dice = move.roll :: dice in
-    let state = State.await_move game.board dice ~dir in
+    let state = State.await_move board dice ~dir in
     Ok { board; state; move_log }
   | _ :: _ ->
     Or_error.error_string "Undo not allowed: the turn has already changed."

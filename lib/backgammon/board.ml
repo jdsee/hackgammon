@@ -186,14 +186,23 @@ let move board ~src ~roll ~dir =
     move, { board with bar })
 ;;
 
-let undo_move board Move.{ prev_src; prev_dest; direction = dir; _ } =
+(* TODO: keep selection on moved checker if it can move further *)
+
+let undo_move board Move.{ action; prev_src; prev_dest; direction = dir; _ } =
   let reset = function
     | Some (pos, point) -> set board.points pos point ~dir
     | None -> ()
   in
+  let opponent = Direction.rev dir in
+  let bar =
+    match action with
+    | Re_enter Hit -> Bar.comeback_shot board.bar ~dir:opponent
+    | Re_enter _ -> Bar.hit board.bar ~dir:opponent
+    | _ -> board.bar
+  in
   Logs.debug (fun m ->
     m
-      "Attempting to undo move with src:(%a) dest:(%a) in dir:(%a)"
+      "Undo move with src:(%a) dest:(%a) in dir:(%a)"
       Move.pp_prev_point
       prev_src
       Move.pp_prev_point
@@ -202,5 +211,5 @@ let undo_move board Move.{ prev_src; prev_dest; direction = dir; _ } =
       dir);
   reset prev_src;
   reset prev_dest;
-  board
+  { board with bar }
 ;;
