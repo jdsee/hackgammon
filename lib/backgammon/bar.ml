@@ -6,6 +6,12 @@ type t =
   }
 [@@deriving show, equal]
 
+let get bar ~dir =
+  match dir with
+  | Direction.CW -> bar.cw
+  | CCW -> bar.ccw
+;;
+
 let must_re_enter bar ~dir =
   match dir with
   | Direction.CW -> bar.cw > 0

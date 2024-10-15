@@ -21,4 +21,3 @@ let center_v s =
   in
   top_padding ^ s
 ;;
-

@@ -82,13 +82,13 @@ let can_bear_off board src roll ~dir =
   then false
   else (
     let last_checker =
-      List.range total_points 1 ~stop:`inclusive ~stride:(-1)
+      List.range total_points 0 ~stride:(-1)
       |> List.find ~f:(is_owned_by board ~dir)
       |> Option.value ~default:0
     in
     let all_checkers_home = last_checker <= 6 in
     let exact_bear_off = src = roll in
-    let last_checker_bear_off = last_checker = src && last_checker = roll in
+    let last_checker_bear_off = last_checker = src && last_checker >= roll in
     all_checkers_home && (exact_bear_off || last_checker_bear_off))
 ;;
 

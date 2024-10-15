@@ -3,12 +3,41 @@ open Backgammon
 open Theme
 
 let repeat n x = List.init n ~f:(Fn.const x)
-let border_tl = [ grey "┏"; grey "┃"; grey "┣" ] @ repeat 12 (grey "┃")
-let border_tm = [ grey "┳"; grey "┃"; grey "╇" ] @ repeat 12 (grey "┊")
-let border_tr = [ grey "┓"; grey "┃"; grey "┫" ] @ repeat 12 (grey "┃")
-let border_bl = repeat 12 (grey "┃") @ [ grey "┣"; grey "┃"; grey "┗" ]
-let border_bm = repeat 12 (grey "┊") @ [ grey "╈"; grey "┃"; grey "┻" ]
-let border_br = repeat 12 (grey "┃") @ [ grey "┫"; grey "┃"; grey "┛" ]
+
+module Border = struct
+  let tl = [ grey "┃"; grey "┣" ] @ repeat 12 (grey "┃")
+  let tm = [ grey "┃"; grey "╇" ] @ repeat 12 (grey "┊")
+  let tr = [ grey "┃"; grey "┫" ] @ repeat 12 (grey "┃")
+  let bl = repeat 12 (grey "┃") @ [ grey "┣"; grey "┃" ]
+  let bm = repeat 12 (grey "┊") @ [ grey "╈"; grey "┃" ]
+  let br = repeat 12 (grey "┃") @ [ grey "┫"; grey "┃" ]
+
+  let col_width = 6
+  let quadrant_width = 35
+  let inner_board_width = 2 * quadrant_width + col_width + 1
+
+  let init_line n ~f = List.init n ~f |> String.concat
+
+  let h_line corner_l mid corner_r =
+    let inner = init_line inner_board_width ~f:(fun i ->
+        if (i + 1) % col_width = 0 then grey mid else grey "━")
+    in
+    grey corner_l ^ inner ^ grey corner_r
+  ;;
+
+  let t = h_line "┏" "┳" "┓"
+  let b = h_line "┗" "┻" "┛"
+
+  let divider =
+    let line =
+      quadrant_width
+      |> List.init ~f:(fun i ->
+        if (i + 1) % col_width = 0 then grey "◈" else grey "┈")
+      |> String.concat
+    in
+    grey "┠" ^ line ^ grey "┨" ^ "     " ^ grey "┠" ^ line ^ grey "┨"
+  ;;
+end
 
 type quadrant_positions =
   { top_l : int list;
@@ -42,78 +71,102 @@ let render_checker ~selected direction =
   | CCW -> solid_checker |> List.map ~f:fmt
 ;;
 
-let render_point
-  ?(select_checker = false)
-  ?(select_pos = false)
-  (point : Point.t)
-  pos
-  level
-  =
-  let fmt = if select_pos then orange_bg else Fmt.str in
-  let pos_str = fmt " %*d  " 2 pos in
-  let header = [ h_bar; pos_str; h_bar ] in
-  let empty_rows = List.init ~f:(Fn.const empty_row) in
-  let occupied_rows =
-    match point with
-    | Open -> []
-    | Blot owner -> render_checker owner ~selected:select_checker
-    | Closed { owner; count } ->
-      let last_checker_i =
-        match level with
-        | `Top -> count - 1
-        | `Bottom -> 0
-      in
-      count
-      |> List.init ~f:(fun i ->
-        let selected = i = last_checker_i && select_checker in
-        render_checker owner ~selected)
-      |> List.fold ~init:[] ~f:( @ )
+let render_checkers ?(selected = false) count level ~dir =
+  let last_checker_idx =
+    match level with
+    | `top_l | `top_r -> count - 1
+    | `btm_l | `btm_r -> 0
   in
-  let fill_rows = 12 - List.length occupied_rows |> empty_rows in
-  match level with
-  | `Top -> header @ occupied_rows @ fill_rows
-  | `Bottom -> fill_rows @ occupied_rows @ header
+  count
+  |> List.init ~f:(fun i ->
+    let selected = i = last_checker_idx && selected in
+    render_checker dir ~selected)
+  |> List.fold ~init:[] ~f:( @ )
+;;
+
+let render_checker_col ?(select_checker = false) count header quad_pos ~dir =
+  let occupied_rows =
+    render_checkers count quad_pos ~dir ~selected:select_checker
+  in
+  let fill_rows =
+    12 - List.length occupied_rows |> List.init ~f:(Fn.const empty_row)
+  in
+  match quad_pos with
+  | `top_l | `top_r -> header @ occupied_rows @ fill_rows
+  | `btm_l | `btm_r -> fill_rows @ occupied_rows @ header
+;;
+
+let render_bar board quad_pos ~dir =
+  let _ = board, dir in
+  let count = board |> Board.bar |> Bar.get ~dir in
+  let header = [ empty_row; empty_row ] in
+  render_checker_col count header quad_pos ~dir
 ;;
 
 let ( ^:: ) l1 l2 = List.map2_exn ~f:( ^ ) l1 l2
 let concat_cols = List.reduce_exn ~f:( ^:: )
 
-let render_quadrant ?src_select ?dest_select board dir positions level =
-  let len = List.length positions in
-  let border_l, border_m, border_r =
+let render_checkers_alt ?(selected = false) ~level ~dir count =
+  let last_checker_idx =
     match level with
-    | `Top -> border_tl, border_tm, border_tr
-    | `Bottom -> border_bl, border_bm, border_br
+    | `top -> count - 1
+    | `btm -> 0
   in
+  let with_checker i =
+    let selected = selected && i = last_checker_idx in
+    render_checker dir ~selected
+  in
+  count |> List.init ~f:with_checker |> List.fold ~init:[] ~f:( @ )
+;;
+
+let render_point_alt ?select_checker ?(select_pos = false) ~level point pos =
+  let fmt = if select_pos then orange_bg else Fmt.str in
+  let pos_str = fmt " %*d  " 2 pos in
+  let render_checkers = render_checkers_alt ?selected:select_checker ~level in
+  let occupied_rows =
+    match point with
+    | Point.Open -> []
+    | Blot owner -> render_checkers 1 ~dir:owner
+    | Closed { owner; count } -> render_checkers count ~dir:owner
+  in
+  let rem_rows = 12 - List.length occupied_rows in
+  let fill_rows = rem_rows |> List.init ~f:(Fn.const empty_row) in
+  match level with
+  | `top -> pos_str :: h_bar :: occupied_rows @ fill_rows
+  | `btm -> fill_rows @ occupied_rows @ [ h_bar ; pos_str ]
+;;
+
+let render_quadrant_alt ?src_select ?dest_select board dir positions level =
   let render_col i pos =
     let select_checker = src_select |> Option.exists ~f:(Int.equal pos) in
     let select_pos = dest_select |> Option.exists ~f:(Int.equal pos) in
     let point = Board.get board pos ~dir |> Or_error.ok_exn in
-    let col = render_point point pos level ~select_checker ~select_pos in
-    if i = 0
-    then border_l ^:: col
-    else if i = len - 1
-    then border_m ^:: col ^:: border_r
-    else border_m ^:: col
+    let col = render_point_alt point pos ~level ~select_checker ~select_pos in
+    assert (List.length col = 14);
+    let border_m = match level with `top -> Border.tm | `btm -> Border.bm in
+    if i = 0 then col else border_m ^:: col
   in
   positions |> List.mapi ~f:render_col |> concat_cols
 ;;
 
 let render_board ?src_select ?dest_select board dir =
   let { top_l; top_r; btm_l; btm_r } = quadrant_positions dir in
-  let render = render_quadrant board dir ?src_select ?dest_select in
-  let top_half = render top_l `Top ^:: render top_r `Top in
-  let btm_half = render btm_l `Bottom ^:: render btm_r `Bottom in
-  let col_width = 6 in
-  let quadrant_width = 35 in
-  let line =
-    quadrant_width
-    |> List.init ~f:(fun i ->
-      if (i + 1) % col_width = 0 then grey "◈" else grey "┈")
-    |> String.concat
+  let render = render_quadrant_alt board dir ?src_select ?dest_select in
+  let top_bar = render_bar board `top_l ~dir in
+  let btm_bar = render_bar board `btm_l ~dir:(Direction.rev dir) in
+  let quad_tl = render top_l `top in
+  let quad_tr = render top_r `top in
+  let quad_bl = render btm_l `btm in
+  let quad_br = render btm_r `btm in
+  let top_board =
+    concat_cols
+      [ Border.tl; quad_tl; Border.tr; top_bar; Border.tl; quad_tr; Border.tr ]
   in
-  let divider = grey "┠" ^ line ^ grey "╂╂" ^ line ^ grey "┨" in
-  top_half @ [ divider ] @ btm_half
+  let btm_board =
+    concat_cols
+      [ Border.bl; quad_bl; Border.br; btm_bar; Border.bl; quad_br; Border.br ]
+  in
+  Border.t :: top_board @ [ Border.divider ] @ btm_board @ [ Border.b ]
 ;;
 
 let render_menu game_state =
