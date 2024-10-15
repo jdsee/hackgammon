@@ -9,8 +9,6 @@
 
 (authors "Joscha Seelig")
 
-(maintainers)
-
 (license LICENSE)
 
 (documentation https://example.com)
@@ -20,12 +18,16 @@
  (synopsis "A short synopsis")
  (description "A longer description")
  (depends
+   alcotest
    core
    dune
    fmt
+   logs
+   minttea
+   ; (minttea (>= 0.0.3))
    ocaml
-   (minttea (>= 0.0.3))
-   terminal)
+   terminal
+   )
  (tags
   (topics "to describe" your project)))
 

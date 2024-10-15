@@ -9,11 +9,13 @@ homepage: "https://github.com/jdsee/hackgammon"
 doc: "https://example.com"
 bug-reports: "https://github.com/jdsee/hackgammon/issues"
 depends: [
+  "alcotest"
   "core"
   "dune" {>= "3.16"}
   "fmt"
+  "logs"
+  "minttea"
   "ocaml"
-  "minttea" {>= "0.0.3"}
   "terminal"
   "odoc" {with-doc}
 ]
