@@ -55,7 +55,7 @@ let curr_pos = function
       | _ -> src - roll
     in
     let dest = Cyclic_list.value dice >>| to_dest in
-    None, dest
+    Some src, dest
 ;;
 
 let confirm = function

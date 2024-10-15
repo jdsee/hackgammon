@@ -71,42 +71,7 @@ let render_checker ~selected direction =
   | CCW -> solid_checker |> List.map ~f:fmt
 ;;
 
-let render_checkers ?(selected = false) count level ~dir =
-  let last_checker_idx =
-    match level with
-    | `top_l | `top_r -> count - 1
-    | `btm_l | `btm_r -> 0
-  in
-  count
-  |> List.init ~f:(fun i ->
-    let selected = i = last_checker_idx && selected in
-    render_checker dir ~selected)
-  |> List.fold ~init:[] ~f:( @ )
-;;
-
-let render_checker_col ?(select_checker = false) count header quad_pos ~dir =
-  let occupied_rows =
-    render_checkers count quad_pos ~dir ~selected:select_checker
-  in
-  let fill_rows =
-    12 - List.length occupied_rows |> List.init ~f:(Fn.const empty_row)
-  in
-  match quad_pos with
-  | `top_l | `top_r -> header @ occupied_rows @ fill_rows
-  | `btm_l | `btm_r -> fill_rows @ occupied_rows @ header
-;;
-
-let render_bar board quad_pos ~dir =
-  let _ = board, dir in
-  let count = board |> Board.bar |> Bar.get ~dir in
-  let header = [ empty_row; empty_row ] in
-  render_checker_col count header quad_pos ~dir
-;;
-
-let ( ^:: ) l1 l2 = List.map2_exn ~f:( ^ ) l1 l2
-let concat_cols = List.reduce_exn ~f:( ^:: )
-
-let render_checkers_alt ?(selected = false) ~level ~dir count =
+let render_checkers ?(selected = false) ~level ~dir count =
   let last_checker_idx =
     match level with
     | `top -> count - 1
@@ -119,29 +84,48 @@ let render_checkers_alt ?(selected = false) ~level ~dir count =
   count |> List.init ~f:with_checker |> List.fold ~init:[] ~f:( @ )
 ;;
 
-let render_point_alt ?select_checker ?(select_pos = false) ~level point pos =
+let fill_rows occupied_rows =
+  let rem_rows = 12 - List.length occupied_rows in
+  rem_rows |> List.init ~f:(Fn.const empty_row)
+
+let render_bar ?(selected = false) ~dir board level =
+  let _ = board, dir in
+  let count = board |> Board.bar |> Bar.get ~dir in
+  let header = [ empty_row; empty_row ] in
+  let occupied_rows =
+    render_checkers count ~level ~dir ~selected
+  in
+  let padding = fill_rows occupied_rows in
+  match level with
+  | `top -> header @ occupied_rows @ padding
+  | `btm -> padding @ occupied_rows @ header
+;;
+
+let ( ^:: ) l1 l2 = List.map2_exn ~f:( ^ ) l1 l2
+let concat_cols = List.reduce_exn ~f:( ^:: )
+
+let render_point ?select_checker ?(select_pos = false) ~level point pos =
   let fmt = if select_pos then orange_bg else Fmt.str in
   let pos_str = fmt " %*d  " 2 pos in
-  let render_checkers = render_checkers_alt ?selected:select_checker ~level in
+  let render_checkers = render_checkers ?selected:select_checker ~level in
   let occupied_rows =
     match point with
     | Point.Open -> []
     | Blot owner -> render_checkers 1 ~dir:owner
     | Closed { owner; count } -> render_checkers count ~dir:owner
   in
-  let rem_rows = 12 - List.length occupied_rows in
-  let fill_rows = rem_rows |> List.init ~f:(Fn.const empty_row) in
+  let padding = fill_rows occupied_rows in
   match level with
-  | `top -> pos_str :: h_bar :: occupied_rows @ fill_rows
-  | `btm -> fill_rows @ occupied_rows @ [ h_bar ; pos_str ]
+  | `top -> pos_str :: h_bar :: occupied_rows @ padding
+  | `btm -> padding @ occupied_rows @ [ h_bar ; pos_str ]
 ;;
 
-let render_quadrant_alt ?src_select ?dest_select board dir positions level =
+let render_quadrant ?src_select ?dest_select board dir positions level =
   let render_col i pos =
     let select_checker = src_select |> Option.exists ~f:(Int.equal pos) in
     let select_pos = dest_select |> Option.exists ~f:(Int.equal pos) in
     let point = Board.get board pos ~dir |> Or_error.ok_exn in
-    let col = render_point_alt point pos ~level ~select_checker ~select_pos in
+    let col = render_point point pos ~level ~select_checker ~select_pos in
     assert (List.length col = 14);
     let border_m = match level with `top -> Border.tm | `btm -> Border.bm in
     if i = 0 then col else border_m ^:: col
@@ -151,9 +135,11 @@ let render_quadrant_alt ?src_select ?dest_select board dir positions level =
 
 let render_board ?src_select ?dest_select board dir =
   let { top_l; top_r; btm_l; btm_r } = quadrant_positions dir in
-  let render = render_quadrant_alt board dir ?src_select ?dest_select in
-  let top_bar = render_bar board `top_l ~dir in
-  let btm_bar = render_bar board `btm_l ~dir:(Direction.rev dir) in
+  let render = render_quadrant board dir ?src_select ?dest_select in
+
+  let bar_selected = src_select |> Option.exists ~f:(Int.equal 0) in
+  let top_bar = render_bar board `top ~dir ~selected:bar_selected in
+  let btm_bar = render_bar board `btm ~dir:(Direction.rev dir) in
   let quad_tl = render top_l `top in
   let quad_tr = render top_r `top in
   let quad_bl = render btm_l `btm in
