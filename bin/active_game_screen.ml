@@ -59,7 +59,8 @@ let confirm_selection ({ game; selection; _ } as model) =
     Logs.debug (fun m -> m "Completed move: %a" Move.Action.pp action);
     (match game.state with
      | Pending_move { move_options; _ } ->
-       let selection = Select.make move_options in
+       let prev_dest = src - roll in
+       let selection = Select.make move_options ~prev_dest in
        { model with game; selection }
      | Pending_turn_completion _ -> { model with game; selection = Empty }
      | Pending_roll _ -> { model with game; selection = Empty }

@@ -186,8 +186,6 @@ let move board ~src ~roll ~dir =
     move, { board with bar })
 ;;
 
-(* TODO: keep selection on moved checker if it can move further *)
-
 let undo_move board Move.{ action; prev_src; prev_dest; direction = dir; _ } =
   let reset = function
     | Some (pos, point) -> set board.points pos point ~dir

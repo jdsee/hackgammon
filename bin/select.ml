@@ -16,7 +16,7 @@ type t =
         dice : Dice.Single.t Cyclic_list.t
       }
 
-let make move_options =
+let make ?prev_dest move_options =
   let options_by_src =
     List.Assoc.sort_and_group move_options ~compare:Int.compare
   in
@@ -27,6 +27,19 @@ let make move_options =
     Dest { src_opts; dice = Cyclic_list.of_list dice }
   | move_options ->
     let src_select = Cyclic_list.of_list move_options in
+    let len = List.length move_options in
+    (* TODO: This should be part of Cyclic_list module *)
+    let rec preselect cl n =
+      match n, Cyclic_list.value cl with
+      | 0, _ | _, None ->
+        Logs.debug (fun m -> m "Moving on without pre-selection");
+        src_select
+      | _, Some (src, _) when Option.exists ~f:(Int.equal src) prev_dest ->
+        Logs.debug (fun m -> m "Pre-selected src %d" src);
+        cl
+      | _, Some _ -> preselect (Cyclic_list.next cl) (n - 1)
+    in
+    let src_select = preselect src_select len in
     Src src_select
 ;;
 
