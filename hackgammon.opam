@@ -16,6 +16,7 @@ depends: [
   "logs"
   "minttea"
   "ocaml"
+  "ppx_deriving"
   "terminal"
   "odoc" {with-doc}
 ]

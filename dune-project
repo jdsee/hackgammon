@@ -26,6 +26,7 @@
    minttea
    ; (minttea (>= 0.0.3))
    ocaml
+   ppx_deriving
    terminal
    )
  (tags

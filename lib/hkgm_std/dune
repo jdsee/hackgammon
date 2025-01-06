@@ -1,4 +1,4 @@
 (library
  (name hkgm_std)
  (preprocess
-  (pps ppx_string ppx_jane ppx_deriving.show)))
+  (pps ppx_string ppx_deriving.show)))

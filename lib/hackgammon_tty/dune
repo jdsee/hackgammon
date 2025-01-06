@@ -1,5 +1,5 @@
 (library
  (name hkgm_tty)
  (preprocess
-  (pps ppx_string ppx_jane ppx_deriving.show))
+  (pps ppx_string ppx_deriving.show))
  (libraries backgammon base fmt terminal spices))
