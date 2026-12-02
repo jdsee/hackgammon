@@ -2,6 +2,6 @@
  (name backgammon)
  (preprocess
   (pps ppx_string
-       ; ppx_jane
+       ppx_jane
        ppx_deriving.show))
  (libraries base fmt hkgm_std logs))

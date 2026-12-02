@@ -9,7 +9,7 @@
 
 (authors "Joscha Seelig")
 
-(license LICENSE)
+(license MIT)
 
 (documentation https://example.com)
 
@@ -19,16 +19,17 @@
  (description "A longer description")
  (depends
    alcotest
-   core
+   base
    dune
    fmt
    logs
-   minttea
-   ; (minttea (>= 0.0.3))
+   (minttea (= 0.0.2))
    ocaml
    ppx_deriving
-   terminal
-   )
+   ppx_jane
+   ppx_string
+   spices
+   terminal)
  (tags
   (topics "to describe" your project)))
 

@@ -1,10 +1,44 @@
 = Hackgammon
 
-Hackgammon is the hacker's way of playing one of the oldest games in human history - right @ ~ in your terminal.
+Hackgammon is the hacker's way of playing one of the oldest games in human history,  right @ ~ in your terminal.
 
 == Project Status
 
-*Note*: This project is in very early development and may take some time to become fully functional. It is meant as a learning playground for me to explore [OCaml](https://ocaml.org/) while building something [`fun`](https://ocaml.org/docs/values-and-functions#anonymous-functions).
+*Note*: This project is a work in progress. It is meant as a learning playground for me to explore https://ocaml.org/[OCaml] while building something https://ocaml.org/docs/values-and-functions#anonymous-functions[fun].
+
+image::img/screenshot_game_wip.png[Current state of the game]
+
+== Installation
+
+Requires https://nixos.org/[Nix] with flakes enabled.
+
+Without Nix, install https://opam.ocaml.org/doc/Install.html[opam], skip the first step and replace `ocaml-system` with `ocaml-base-compiler` below.
+
+[source,sh]
+----
+# Enter Nix shell
+nix develop # or: direnv allow
+
+# Initialize opam if you haven't done already
+opam init --bare --no-setup
+
+# riot 0.0.5 (needed by minttea 0.0.2) is no longer available in opam
+# use an older repository snapshot and an archived riot release
+SHA=1436517af43824c20e0793361b0b8304caeb1fa2
+URL=https://github.com/ocaml/opam-repository.git
+BASE=https://github.com/ocaml/opam-source-archives
+opam switch create . ocaml-system.5.2.0 --no-install --repos "snap=git+$URL#$SHA"
+opam pin add -n riot.0.0.5 "$BASE/raw/main/riot-0.0.5.tbz"
+
+opam install . --deps-only --with-test
+eval $(opam env) # or: direnv reload
+----
+
+== Run the game
+[source,sh]
+----
+dune exec hackgammon
+----
 
 == Goals
 
@@ -17,18 +51,16 @@ Hackgammon is the hacker's way of playing one of the oldest games in human histo
 - Provide an additional web-based interface for non-technical friends to play alongside terminal users.
 - Handle sessions, so that users can re-join a game in case they lost the connection.
 
-Stay tuned for updates as development progresses!
-
 == Open Tasks
 
 - [ ] Complete game
-- [ ] Render bar
+- [x] Render bar
 - [ ] Render side-bars
 - [ ] Render dice
 - [ ] Dynamic menu rendering (consider moving keybinds to a functor for that)
 - [ ] Render notification box to make UI more intuitiv
-- [ ] Compact view for 6+ checkers on single point
-- [ ] Highlight selected checker on dest selection
+- [ ] Compact view for 7+ checkers on single point
+- [x] Highlight selected checker on dest selection
 - [ ] Highlight all moved checkers in single turn
 - [ ] Allow multi-moves with single checker
 - [ ] Figure out how to deploy the game via SSH
@@ -47,4 +79,7 @@ Stay tuned for updates as development progresses!
 - [ ] Confusing dest selection when there's only one move (might be better if the selected checker is highlighted)
 - [ ] Bearing-off with overflow not handled
 - [ ] Missing rule impl: When only a subset of the rolled dice was played, the player has to make the move with the higher roll (verify rule before implementing)
+- [ ] legal moves can become bear-offs
+- [ ] undoing a hit leave the hit checker on the bar
+- [ ] ui crashes with 7+ checkers on single point
 - [x] Re_enter dance fails with assertion error in select.ml

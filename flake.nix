@@ -24,18 +24,7 @@
             odoc
           ]);
 
-          # OPAMROOT = "${self}/.opam";
           shellHook = ''
-            # mkdir -p "$OPAMROOT"
-
-            # if [ ! -f "~/.opam" ]; then
-            #   opam init --bare
-            # fi
-            #
-            # if [ ! -d "_opam" ]; then
-            #   opam switch create . ocaml-base-compiler.$(ocamlc -version)
-            # fi
-
             eval $(opam env)
           '';
         };

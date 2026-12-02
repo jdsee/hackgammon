@@ -2,21 +2,25 @@
 opam-version: "2.0"
 synopsis: "A short synopsis"
 description: "A longer description"
+maintainer: ["Joscha Seelig <mail@jdsee.de>"]
 authors: ["Joscha Seelig"]
-license: "LICENSE"
+license: "MIT"
 tags: ["topics" "to describe" "your" "project"]
 homepage: "https://github.com/jdsee/hackgammon"
 doc: "https://example.com"
 bug-reports: "https://github.com/jdsee/hackgammon/issues"
 depends: [
   "alcotest"
-  "core"
+  "base"
   "dune" {>= "3.16"}
   "fmt"
   "logs"
-  "minttea"
+  "minttea" {= "0.0.2"}
   "ocaml"
   "ppx_deriving"
+  "ppx_jane"
+  "ppx_string"
+  "spices"
   "terminal"
   "odoc" {with-doc}
 ]
